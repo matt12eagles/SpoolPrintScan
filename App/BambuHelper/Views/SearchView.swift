@@ -70,6 +70,8 @@ struct SearchView: View {
                 Panel {
                     Text("See Thingiverse’s models here").font(.headline)
                     Text(signInMessage ?? "Sign in once with your free Thingiverse account.").note()
+                    // Thingiverse has no narrower permission to ask for, and its page has no styling on a phone.
+                    Text("Thingiverse’s page looks plain. Scroll down and tap Agree & Authorize App. It lists posting and editing, but this app only finds and downloads models.").note()
                     Button("Sign in with Thingiverse", action: signIn).buttonStyle(WideButton(filled: true)).disabled(signingIn)
                     Button("Use my own key instead") { addingKey = true }.font(.subheadline.weight(.semibold)).frame(minHeight: 44)
                 }
