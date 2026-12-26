@@ -22,6 +22,9 @@ struct SearchView: View {
     @State private var search = ThingSearch()
     @State private var chosen: Set<String> = []
     @State private var addingKey = false
+    @State private var signingIn = false
+    @State private var signInMessage: String?
+    @Environment(\.webAuthenticationSession) private var browser
     @FocusState private var typing: Bool
 
     /// The color with the most rolls first, because it's the one to use up.
@@ -63,9 +66,10 @@ struct SearchView: View {
             if !rolls.isEmpty { rollPicker }
             if search.needsKey || Thingiverse.saved == nil {
                 Panel {
-                    Text("Add your Thingiverse key").font(.headline)
-                    Text("Thingiverse needs a free key before the app can show its models. You only do this once.").note()
-                    Button("Add the key") { addingKey = true }.buttonStyle(WideButton(filled: true))
+                    Text("See Thingiverse’s models here").font(.headline)
+                    Text(signInMessage ?? "Sign in once with your free Thingiverse account.").note()
+                    Button("Sign in with Thingiverse", action: signIn).buttonStyle(WideButton(filled: true)).disabled(signingIn)
+                    Button("Use my own key instead") { addingKey = true }.font(.subheadline.weight(.semibold)).frame(minHeight: 44)
                 }
             } else if !isTab || typing {
                 Button("Search", action: start).buttonStyle(WideButton(filled: true)).disabled(subject.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -81,7 +85,7 @@ struct SearchView: View {
             if isTab, !shelf.isEmpty { NavigationLink("Color ideas from your shelf") { IdeaListView() }.font(.subheadline.weight(.semibold)) }
         }
         .scrollDismissesKeyboard(.immediately)
-        .sheet(isPresented: $addingKey) { ThingiverseKeyView { if !subject.isEmpty { start() } else if isTab { search.browse(list) } } }
+        .sheet(isPresented: $addingKey) { ThingiverseKeyView(added: show) }
         .onChange(of: search.found.count) { _, count in
             // Only a search says what the person wants to make.
             guard count > 0, search.list == nil else { return }
@@ -98,6 +102,19 @@ struct SearchView: View {
     private func start() {
         typing = false
         search.start(subject)
+    }
+
+    /// Goes on with what the person came for.
+    private func show() { if !subject.isEmpty { start() } else if isTab { search.browse(list) } }
+
+    private func signIn() {
+        signingIn = true
+        signInMessage = nil
+        Task {
+            defer { signingIn = false }
+            do { if try await ThingiverseSignIn.start(with: browser) { show() } }
+            catch { signInMessage = ThingSearch.words(for: error) }
+        }
     }
 
     private var rollPicker: some View {
@@ -365,7 +382,8 @@ struct ThingiverseKeyView: View {
                 try Keychain.set(trimmed, for: Thingiverse.keychainName)
                 dismiss()
                 added()
-            } catch { message = ThingSearch.words(for: error) }
+            } catch ThingiverseError.badKey { message = "Thingiverse didn’t accept the key. Copy the App Token again." }
+            catch { message = ThingSearch.words(for: error) }
         }
     }
 }

@@ -1,3 +1,4 @@
+import AuthenticationServices
 import FilamentCore
 import SwiftUI
 import UIKit
@@ -30,6 +31,24 @@ private final class KeepKeyHome: NSObject, URLSessionTaskDelegate {
         var request = request
         if request.url?.host != response.url?.host { request.setValue(nil, forHTTPHeaderField: "Authorization") }
         return request
+    }
+}
+
+extension ThingiverseSignIn {
+    /// The page passes Thingiverse's answer on to this address, which only the app that opened the sign-in gets.
+    private static let scheme = "spoolprintscan"
+
+    /// Opens Thingiverse's own sign-in page and keeps the token. False when the person closes it.
+    @MainActor static func start(with browser: WebAuthenticationSession) async throws -> Bool {
+        let signIn = ThingiverseSignIn(client: "d7534ac1035c28bd72dd", callback: "https://matt12eagles.github.io/SpoolPrintScan/signed-in.html")
+        let answer: URL
+        do { answer = try await browser.authenticate(using: signIn.page, callbackURLScheme: scheme) }
+        catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin { return false }
+        let token = try signIn.token(in: answer)
+        let (facts, _) = try await URLSession(configuration: .ephemeral).data(for: signIn.question(about: token))
+        guard signIn.isOurs(facts) else { throw Problem.unreadable }
+        try Keychain.set(token, for: Thingiverse.keychainName)
+        return true
     }
 }
 
@@ -166,8 +185,11 @@ final class ThingSearch {
     }
 
     static func words(for error: Error) -> String {
+        if let problem = error as? ThingiverseSignIn.Problem {
+            return problem == .refused ? "Thingiverse didn’t let the app in. Try again and choose Allow." : "The sign-in didn’t finish. Try again."
+        }
         switch error as? ThingiverseError {
-        case .badKey: "Thingiverse didn’t accept the key. Copy the App Token again."
+        case .badKey: "Thingiverse wants you to sign in again."
         case .busy: "Thingiverse is limiting searches right now. Wait five minutes and try again."
         case .notFound: "That model is no longer on Thingiverse."
         case .unavailable(let status): "Thingiverse isn’t answering right now (error \(status)). Try again later."
