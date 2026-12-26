@@ -99,6 +99,15 @@ final class ThingSearch {
 
     func more() { page += 1; load() }
 
+    func clear() {
+        task?.cancel()
+        found = []
+        list = nil
+        status = nil
+        message = nil
+        hasMore = false
+    }
+
     /// `checking` starts with the files of the models that are already here.
     private func load(checking: Bool = false) {
         task?.cancel()

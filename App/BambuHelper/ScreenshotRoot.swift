@@ -163,7 +163,7 @@ private struct SliceTestView: View {
             .task {
                 let file = URL.documentsDirectory.appending(path: "slicetest.gcode.3mf"), clock = ContinuousClock(), start = clock.now
                 do {
-                    let made = try await ProjectMaker.slice("Slicing test", parts, printer: "P1S", supports: false, to: file) { _ in }
+                    let made = try await ProjectMaker.slice("Slicing test", parts, printer: "P1S", supports: true, to: file) { _ in }
                     let size = (try? Data(contentsOf: file).count) ?? 0
                     result = "Done in \((clock.now - start).formatted()): \(Int(made.time)) seconds, \(made.grams) grams, \(made.layers) layers, \(size) bytes"
                 } catch { result = "Failed: \(error.localizedDescription)" }

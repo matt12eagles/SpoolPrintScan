@@ -23,6 +23,7 @@ struct SearchView: View {
     @State private var search = ThingSearch()
     @State private var chosen: Set<String> = []
     @State private var addingKey = false
+    @State private var signedIn = Thingiverse.saved != nil
     @State private var signingIn = false
     @State private var signInMessage: String?
     @Environment(\.webAuthenticationSession) private var browser
@@ -56,7 +57,7 @@ struct SearchView: View {
             if isTab, search.list != nil, !search.needsKey {
                 Picker("Models to show", selection: $list) { ForEach(Thingiverse.List.allCases, id: \.self) { Text($0.title) } }.pickerStyle(.segmented)
             }
-            if !search.needsKey, Thingiverse.saved != nil {
+            if !search.needsKey, signedIn {
                 VStack(alignment: .leading, spacing: 6) {
                     Toggle("Only models with a 3MF", isOn: Bindable(search).onlyThreeMF)
                     if search.onlyThreeMF { Text("A 3MF can hold the maker’s colors, but some have just one. An STL never has any.").note() }
@@ -65,7 +66,7 @@ struct SearchView: View {
             }
             RollSource()
             if !rolls.isEmpty { rollPicker }
-            if search.needsKey || Thingiverse.saved == nil {
+            if search.needsKey || !signedIn {
                 Panel {
                     Text("See Thingiverse’s models here").font(.headline)
                     Text(signInMessage ?? "Sign in once with your free Thingiverse account.").note()
@@ -94,6 +95,11 @@ struct SearchView: View {
             store.rememberSearch(search.words, wanted: rolls.isEmpty ? [] : search.found.compactMap { PhotoMatch(look: $0.look, filaments: rolls).wanted() })
         }
         .onChange(of: list) { _, list in search.browse(list) }
+        .onAppear {
+            // The person can sign out on the About page.
+            signedIn = Thingiverse.saved != nil
+            if !signedIn { search.clear() }
+        }
         .task {
             guard search.found.isEmpty, search.status == nil, Thingiverse.saved != nil else { return }
             if !subject.isEmpty { start() } else if isTab { search.browse(list) }
@@ -106,7 +112,10 @@ struct SearchView: View {
     }
 
     /// Goes on with what the person came for.
-    private func show() { if !subject.isEmpty { start() } else if isTab { search.browse(list) } }
+    private func show() {
+        signedIn = true
+        if !subject.isEmpty { start() } else if isTab { search.browse(list) }
+    }
 
     private func signIn() {
         signingIn = true

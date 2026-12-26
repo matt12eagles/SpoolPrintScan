@@ -11,6 +11,7 @@ struct AboutView: View {
     @State private var askingToForget = false
     @State private var forgot = false
     @State private var writing = false
+    @State private var signedIn = Keychain.get(Thingiverse.keychainName) != nil
 
     private var version: String {
         let info = Bundle.main.infoDictionary
@@ -23,6 +24,12 @@ struct AboutView: View {
                 Text("An independent app. It isn’t made, supported or approved by Bambu Lab, Thingiverse, Google or Apple.").fixedSize(horizontal: false, vertical: true)
                 Button("Send feedback") { writing = true }.buttonStyle(WideButton(filled: true))
                 privacy
+                if signedIn {
+                    VStack(alignment: .leading, spacing: 12) {
+                        SectionHeading("Thingiverse")
+                        Button("Sign out of Thingiverse") { Keychain.remove(Thingiverse.keychainName); signedIn = false }.buttonStyle(WideButton())
+                    }
+                }
                 VStack(alignment: .leading, spacing: 12) {
                     SectionHeading("Remove saved passwords")
                     Text("Removes your mailboxes and their app passwords, the printer’s access code and the Thingiverse sign-in from this iPhone. Your colors stay. Do this before you delete the app, because iOS can keep passwords after an app is gone.").note()
@@ -61,6 +68,7 @@ struct AboutView: View {
         for account in store.accounts { store.disconnect(account) }
         SavedPrinter.remove()
         Keychain.remove(Thingiverse.keychainName)
+        signedIn = false
         forgot = true
     }
 }
