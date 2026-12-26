@@ -1,3 +1,4 @@
+import AuthenticationServices
 import FilamentCore
 import SafariServices
 import SwiftUI

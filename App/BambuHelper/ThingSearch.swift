@@ -188,7 +188,7 @@ final class ThingSearch {
         if let problem = error as? ThingiverseSignIn.Problem {
             return problem == .refused ? "Thingiverse didn’t let the app in. Try again and choose Allow." : "The sign-in didn’t finish. Try again."
         }
-        switch error as? ThingiverseError {
+        return switch error as? ThingiverseError {
         case .badKey: "Thingiverse wants you to sign in again."
         case .busy: "Thingiverse is limiting searches right now. Wait five minutes and try again."
         case .notFound: "That model is no longer on Thingiverse."
