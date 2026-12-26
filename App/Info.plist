@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key><string>3D model</string>
+			<key>LSHandlerRank</key><string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array><string>public.standard-tesselated-geometry-format</string><string>com.matt12eagles.bambuhelper.3mf</string><string>com.bambulab.3mf</string><string>public.3d-content</string><string>public.zip-archive</string></array>
+		</dict>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key><string>SpoolPrintScan finds your 3D printer on your Wi-Fi, reads which rolls are loaded and puts the files you send on it.</string>
+	<key>LSSupportsOpeningDocumentsInPlace</key><false/>
+	<key>UTImportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key><string>com.matt12eagles.bambuhelper.3mf</string>
+			<key>UTTypeDescription</key><string>3MF model</string>
+			<key>UTTypeConformsTo</key><array><string>public.data</string><string>public.3d-content</string></array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key><array><string>3mf</string></array>
+				<key>public.mime-type</key><array><string>model/3mf</string></array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key><string>com.bambulab.3mf</string>
+			<key>UTTypeDescription</key><string>Bambu Studio 3MF</string>
+			<key>UTTypeConformsTo</key><array><string>public.data</string><string>public.3d-content</string></array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key><array><string>3mf</string></array>
+				<key>public.mime-type</key><array><string>model/3mf</string></array>
+			</dict>
+		</dict>
+	</array>
+</dict>
+</plist>

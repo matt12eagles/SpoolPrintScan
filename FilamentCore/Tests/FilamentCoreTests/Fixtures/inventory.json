@@ -1,0 +1,5 @@
+{"as_of":"2026-12-24","basis":"Made-up orders for tests","purchases":[
+{"brand":"Bambu Lab","material":"PLA","finish":"Matte","color":"Charcoal","color_code":"11101","hex":"#000000","quantity":4,"kg_each":1.0,"total_kg":4.0,"package":"refill","store":"Bambu Lab","order_date":"2026-03-02","status":"delivered","note":""},
+{"brand":"Bambu Lab","material":"PLA","finish":"","color":"Unknown (mystery box)","color_code":"","hex":"","quantity":4,"kg_each":1.0,"total_kg":4.0,"package":"spool","store":"Bambu Lab","order_date":"2026-12-20","status":"on the way","note":""},
+{"brand":"Sample Brand","material":"PLA","finish":"Wood","color":"Walnut","color_code":"","hex":"","quantity":1,"kg_each":0.2,"total_kg":0.2,"package":"spool","store":"Amazon","order_date":"2025-05-05","status":"shipped, no delivery email found","note":""}],
+"unidentified":[{"store":"Amazon","order_date":"2026-10-10","status":"delivered","note":"x"}]}

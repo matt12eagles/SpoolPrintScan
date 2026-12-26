@@ -1,0 +1,5 @@
+Depth Anything V2 Small, by Lihe Yang, Bingyi Kang, Zilong Huang, Zhen Zhao, Xiaogang Xu, Jiashi Feng and Hengshuang Zhao.
+https://github.com/DepthAnything/Depth-Anything-V2
+
+Used under the Apache License 2.0. Changed for this app: converted to Core ML with a fixed picture size and half precision.
+The full text of the license is in this list, under Mbed TLS.

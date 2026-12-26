@@ -1,0 +1,4 @@
+framework module BambuEngineCore {
+  header "bambu_project.h"
+  export *
+}

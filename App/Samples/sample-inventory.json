@@ -1,0 +1,11 @@
+{"as_of":"2026-12-24","basis":"Made-up orders for trying the app","purchases":[
+{"brand":"Bambu Lab","material":"PLA","finish":"Basic","color":"Black","color_code":"10101","hex":"#000000","quantity":3,"kg_each":1.0,"store":"Bambu Lab","order_date":"2026-06-02","status":"delivered"},
+{"brand":"Bambu Lab","material":"PLA","finish":"Basic","color":"Jade White","color_code":"10100","hex":"#FFFFFF","quantity":2,"kg_each":1.0,"store":"Bambu Lab","order_date":"2026-06-02","status":"delivered"},
+{"brand":"Bambu Lab","material":"PLA","finish":"Basic","color":"Cyan","color_code":"10603","hex":"#0086D6","quantity":1,"kg_each":1.0,"store":"Bambu Lab","order_date":"2026-06-02","status":"delivered"},
+{"brand":"Bambu Lab","material":"PLA","finish":"Basic","color":"Turquoise","color_code":"10605","hex":"#00B1B7","quantity":1,"kg_each":1.0,"store":"Bambu Lab","order_date":"2026-06-02","status":"delivered"},
+{"brand":"Bambu Lab","material":"PLA","finish":"Basic","color":"Pumpkin Orange","color_code":"10301","hex":"#FF9016","quantity":1,"kg_each":1.0,"store":"Bambu Lab","order_date":"2026-06-02","status":"delivered"},
+{"brand":"Bambu Lab","material":"PLA","finish":"Matte","color":"Ice Blue","color_code":"11601","hex":"#A3D8E1","quantity":2,"kg_each":1.0,"store":"Bambu Lab","order_date":"2026-07-02","status":"delivered"},
+{"brand":"AMOLEN","material":"PLA","finish":"Silk dual color","color":"Red / Gold","color_code":"","hex":"","quantity":1,"kg_each":1.0,"store":"Amazon","order_date":"2026-03-02","status":"delivered"},
+{"brand":"AMOLEN","material":"PLA","finish":"Wood","color":"Walnut","color_code":"","hex":"","quantity":1,"kg_each":0.2,"store":"Amazon","order_date":"2026-03-02","status":"delivered"},
+{"brand":"Bambu Lab","material":"PLA","finish":"","color":"Unknown (mystery box)","color_code":"","hex":"","quantity":4,"kg_each":1.0,"store":"Bambu Lab","order_date":"2026-12-24","status":"on the way"}],
+"unidentified":[{"store":"Amazon","order_date":"2026-11-29","note":"The email gave no title"}]}
