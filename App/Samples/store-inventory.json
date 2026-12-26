@@ -1,0 +1,11 @@
+{"as_of":"2026-12-24","basis":"Made-up orders for the App Store pictures","purchases":[
+{"brand":"Bambu Lab","material":"PLA","finish":"Basic","color":"Cyan","color_code":"10603","hex":"#0086D6","quantity":2,"kg_each":1.0,"store":"Bambu Lab","order_date":"2026-06-02","status":"delivered"},
+{"brand":"Bambu Lab","material":"PLA","finish":"Basic","color":"Yellow","color_code":"10400","hex":"#F4EE2A","quantity":1,"kg_each":1.0,"store":"Bambu Lab","order_date":"2026-06-02","status":"delivered"},
+{"brand":"Bambu Lab","material":"PLA","finish":"Basic","color":"Red","color_code":"10200","hex":"#C12E1F","quantity":1,"kg_each":1.0,"store":"Bambu Lab","order_date":"2026-06-02","status":"delivered"},
+{"brand":"Bambu Lab","material":"PLA","finish":"Basic","color":"Bambu Green","color_code":"10501","hex":"#00AE42","quantity":2,"kg_each":1.0,"store":"Bambu Lab","order_date":"2026-06-02","status":"delivered"},
+{"brand":"Bambu Lab","material":"PLA","finish":"Basic","color":"Pumpkin Orange","color_code":"10301","hex":"#FF9016","quantity":1,"kg_each":1.0,"store":"Bambu Lab","order_date":"2026-06-02","status":"delivered"},
+{"brand":"Bambu Lab","material":"PLA","finish":"Basic","color":"Magenta","color_code":"10202","hex":"#EC008C","quantity":1,"kg_each":1.0,"store":"Bambu Lab","order_date":"2026-06-02","status":"delivered"},
+{"brand":"Bambu Lab","material":"PLA","finish":"Basic","color":"Jade White","color_code":"10100","hex":"#FFFFFF","quantity":3,"kg_each":1.0,"store":"Bambu Lab","order_date":"2026-06-02","status":"delivered"},
+{"brand":"Bambu Lab","material":"PLA","finish":"Basic","color":"Black","color_code":"10101","hex":"#000000","quantity":2,"kg_each":1.0,"store":"Bambu Lab","order_date":"2026-06-02","status":"delivered"},
+{"brand":"Bambu Lab","material":"PLA","finish":"Basic","color":"Turquoise","color_code":"10605","hex":"#00B1B7","quantity":1,"kg_each":1.0,"store":"Bambu Lab","order_date":"2026-12-20","status":"on the way"}],
+"unidentified":[]}

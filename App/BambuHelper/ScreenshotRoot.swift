@@ -9,6 +9,7 @@ struct ScreenshotRoot: View {
 
     /// A rounded shape, so text has a curve to follow.
     private static var sample: ModelEdit {
+        if var mesh = dinosaur { mesh.colors = []; return texted(ModelEdit(name: "Dinosaur", mesh: mesh)) }
         let rings = 24, sides = 48
         var shape = Mesh()
         for ring in 0...rings {
@@ -25,14 +26,53 @@ struct ScreenshotRoot: View {
             }
         }
         shape = shape.closingHoles()
-        var edit = ModelEdit(name: "Sample", mesh: shape)
-        edit.text = "Hello & co"
+        return texted(ModelEdit(name: "Sample", mesh: shape))
+    }
+
+    private static func texted(_ edit: ModelEdit) -> ModelEdit {
+        var edit = edit
+        edit.text = "Hello"
         edit.placement = ModelEdit.Placement(rawValue: ProcessInfo.processInfo.environment["START_SCREEN"] ?? "") ?? .base
         if edit.placement == .front { edit.textHeight = 5 }
         return edit
     }
 
+    /// The model in SAMPLE_MODEL, as Art/sample.py writes it.
+    private static let dinosaur: Mesh? = {
+        guard let file = ProcessInfo.processInfo.environment["SAMPLE_MODEL"], let text = try? String(contentsOfFile: file, encoding: .utf8) else { return nil }
+        var mesh = Mesh()
+        for line in text.split(separator: "\n") {
+            let words = line.split(separator: " ")
+            if words[0] == "v" {
+                let p = words[1...3].compactMap { Float($0) }, c = words[4...6].compactMap { UInt8($0) }
+                mesh.points.append(SIMD3(p[0], p[1], p[2])); mesh.colors.append(SIMD3(c[0], c[1], c[2]))
+            } else {
+                let t = words[1...3].compactMap { UInt32($0) }
+                mesh.triangles.append(SIMD3(t[0], t[1], t[2]))
+            }
+        }
+        return mesh
+    }()
+
+    /// The scan in SAMPLE_SCAN, as the app saves improved and sharpened ones.
+    private static let scan: Mesh? = ProcessInfo.processInfo.environment["SAMPLE_SCAN"].flatMap { try? Data(contentsOf: URL(filePath: $0)) }
+        .flatMap { try? PropertyListDecoder().decode(BlendedScan.self, from: $0) }?.mesh
+
+    /// What slicing the sample really gave, in seconds and grams, from SAMPLE_PRINT ("5520 31.4").
+    private static var slice: SlicedPrint {
+        let facts = (ProcessInfo.processInfo.environment["SAMPLE_PRINT"] ?? "").split(separator: " ").compactMap { Double($0) }
+        return SlicedPrint(time: facts.count == 2 ? facts[0] : 5_520, grams: facts.count == 2 ? facts[1] : 31.4, layers: 300, needsSupports: false, warnings: [])
+    }
+
     private static var twoColors: [ModelPart] {
+        if let dinosaur, let areas = ColorAreas(of: dinosaur, count: 3), let painted = areas.painted(dinosaur) {
+            let known = [("Cyan", "#0086D6"), ("Yellow", "#F4EE2A"), ("Black", "#000000")]
+            let rolls = areas.colors.map { found in
+                let roll = known.min { ColorDistance.between($0.1, found.hex) < ColorDistance.between($1.1, found.hex) }!
+                return Paint.Roll(colorName: roll.0, hex: roll.1)
+            }
+            return [ModelPart(name: "Dinosaur", mesh: painted.mesh, colorName: rolls[0].colorName, hex: rolls[0].hex, paint: Paint(areas: painted.areas, rolls: rolls))]
+        }
         var top = sample.original
         for at in top.points.indices { top.points[at] = top.points[at] * 0.4 + SIMD3(0, 0, 58) }
         return [ModelPart(name: "Model", mesh: sample.original, colorName: "Black", hex: "#000000"), ModelPart(name: "Text", mesh: top, colorName: "Orange", hex: "#FF6A13")]
@@ -40,6 +80,7 @@ struct ScreenshotRoot: View {
 
     /// Stands in for a scan: rough, red with a white band.
     private static var painted: ModelEdit {
+        if let scan { return ModelEdit(name: "Salt shaker", mesh: scan) }
         var mesh = sample.original
         for at in mesh.points.indices { mesh.points[at] *= at % 2 == 0 ? 1.02 : 0.98 }
         mesh.colors = mesh.points.map { (20...36).contains($0.z) ? SIMD3(255, 255, 255) : SIMD3(0xC1, 0x2E, 0x1F) }
@@ -48,6 +89,7 @@ struct ScreenshotRoot: View {
 
     /// Stands in for a scan of a painted figure, with shade and specks.
     private static var colorful: ModelEdit {
+        if let dinosaur { return ModelEdit(name: "Dinosaur", mesh: dinosaur) }
         var mesh = sample.original
         mesh.colors = mesh.points.enumerated().map { at, p in
             func near(_ q: SIMD3<Float>, _ reach: Float) -> Bool { ((p - q) * (p - q)).sum() < reach * reach }
@@ -97,7 +139,7 @@ struct ScreenshotRoot: View {
         case "printer": NavigationStack { PrintView(name: "Sample", parts: [ModelPart(name: "Model", mesh: Self.sample.original, colorName: "Cyan", hex: "#0086D6")]) }
         case "send": NavigationStack { SendView(name: "Sample", parts: Self.twoColors) }
         case "slicing": NavigationStack { SendView(name: "Sample", parts: Self.twoColors, sender: PrintSender(stage: .slicing(42, supports: true))) }
-        case "sent": NavigationStack { SendView(name: "Sample", parts: Self.twoColors, sender: PrintSender(stage: .sent(.init(file: "Sample.gcode.3mf", print: SlicedPrint(time: 5_520, grams: 31.4, layers: 300, needsSupports: false, warnings: []), addedSupports: true)))) }
+        case "sent": NavigationStack { SendView(name: "Dinosaur", parts: Self.twoColors, sender: PrintSender(stage: .sent(.init(file: "Dinosaur.gcode.3mf", print: Self.slice, addedSupports: true)))) }
         case "slicetest": SliceTestView(parts: Self.twoColors)
         case "addprinter": PrinterSetupView {}
         case "upload": NavigationStack { UploadView(model: UploadModel(name: "Sample shaker", size: SIMD3(52, 52, 60), colors: ["Cyan", "Jade White"], isScan: true, text: "Hello & co"), isOwn: true) }

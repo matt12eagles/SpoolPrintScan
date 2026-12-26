@@ -14,7 +14,8 @@ struct ImproveView: View {
 struct ScanView: View {
     var subject = ""
     var finished: (Mesh?) -> Void
-    static let isSupported = false
+    /// The App Store pictures show the app as it is on an iPhone Pro.
+    static let isSupported = ProcessInfo.processInfo.environment["SAMPLE_INVENTORY"] != nil
     var body: some View { Button("Close") { finished(nil) } }
 }
 #else

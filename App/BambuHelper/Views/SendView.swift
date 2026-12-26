@@ -100,7 +100,15 @@ struct SendView: View {
         sender.start(name, parts, printer: printer, supports: supports)
     }
 
+    /// The model in the colors it prints in.
+    private var picture: some View {
+        ModelPreview(parts: parts).frame(height: 260)
+            .background(Color(hex: "#D5DCDF"), in: RoundedRectangle(cornerRadius: 14))
+            .accessibilityLabel("The model in its print colors")
+    }
+
     @ViewBuilder private var idle: some View {
+        picture
         colors
         PrinterPicker()
         UntestedNote(printer: printer)
@@ -164,6 +172,7 @@ struct SendView: View {
     }
 
     @ViewBuilder private func done(_ sent: PrintSender.Sent) -> some View {
+        picture
         Panel {
             Text("\(Duration.seconds(sent.print.time).formatted(.units(allowed: [.days, .hours, .minutes], width: .wide, maximumUnitCount: 2))), \(sent.print.grams.formatted(.number.precision(.fractionLength(0)))) g of filament").font(.headline)
             if sent.addedSupports { Text("Parts of it hang in mid-air, so the app added supports. You break them off afterward.").note() }
@@ -173,7 +182,7 @@ struct SendView: View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeading("Start it in Bambu Handy")
             step(1, "Clear the plate.")
-            step(2, "Open your \(printer) in Bambu Handy. In its settings, choose Files, then Model.")
+            step(2, "Open your \(Printer.all.contains(printer) ? printer : "printer") in Bambu Handy. In its settings, choose Files, then Model.")
             step(3, "Find “\(sent.file)” and tap Start Print.")
             step(4, "Match each color to a PLA roll in your AMS, then tap Start Print.")
         }
