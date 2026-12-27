@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The Print tab: finding a model comes first.
 struct IdeasView: View {
-    var body: some View { NavigationStack { SearchView(isTab: true) } }
+    var body: some View { NavigationStack { if Features.thingiverseSearch { SearchView(isTab: true) } else { FindModelView() } } }
 }
 
 /// The app's own list of things that suit the colors on the shelf.
@@ -80,7 +80,11 @@ struct IdeaView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            NavigationLink("Find one on Thingiverse") { SearchView(subject: match.idea.search) }.buttonStyle(WideButton(filled: true))
+            Group {
+                if Features.thingiverseSearch { NavigationLink("Find one on Thingiverse") { SearchView(subject: match.idea.search) } }
+                else { Link("Find one on Thingiverse", destination: FindModelView.results(for: match.idea.search)) }
+            }
+            .buttonStyle(WideButton(filled: true))
             .padding(.horizontal, 20).padding(.vertical, 12).background(Theme.background)
         }
     }
@@ -107,7 +111,7 @@ struct BuyNextView: View {
     var body: some View {
         let shelf = store.ledger.shelf.map(\.filament) + store.ledger.onTheWay.map(\.filament)
         let scans = store.scanColors.wishes(shelf: shelf)
-        let wishes = store.searches.wishes(shelf: shelf).filter { wish in !scans.contains { $0.id == wish.id } }
+        let wishes = !Features.thingiverseSearch ? [] : store.searches.wishes(shelf: shelf).filter { wish in !scans.contains { $0.id == wish.id } }
         let buy = Ideas.buyNext(for: shelf).filter { item in !(wishes + scans).contains { $0.filament.key == item.filament.key } }
         Screen(title: "Buy next", note: shelf.isEmpty ? "Fill your shelf and this page shows which colors to add." : "Bambu Lab PLA colors that add the most to your shelf, counting rolls on the way.") {
             if !shelf.isEmpty {
@@ -136,7 +140,7 @@ struct BuyNextView: View {
                 }
                 list("Finishes a project", buy.filter { !$0.completes.isEmpty })
                 list("Unlike anything you have", buy.filter(\.completes.isEmpty))
-                if !store.searches.isEmpty || !scans.isEmpty { Button(scans.isEmpty ? "Clear search history" : "Clear searches and scan colors") { store.clearSearches() }.buttonStyle(WideButton()) }
+                if (Features.thingiverseSearch && !store.searches.isEmpty) || !scans.isEmpty { Button(!Features.thingiverseSearch ? "Clear scan colors" : scans.isEmpty ? "Clear search history" : "Clear searches and scan colors") { store.clearSearches() }.buttonStyle(WideButton()) }
             }
         }
     }

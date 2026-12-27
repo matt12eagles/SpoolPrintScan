@@ -11,7 +11,7 @@ struct AboutView: View {
     @State private var askingToForget = false
     @State private var forgot = false
     @State private var writing = false
-    @State private var signedIn = Keychain.get(Thingiverse.keychainName) != nil
+    @State private var signedIn = Features.thingiverseSearch && Keychain.get(Thingiverse.keychainName) != nil
 
     private var version: String {
         let info = Bundle.main.infoDictionary
@@ -32,7 +32,7 @@ struct AboutView: View {
                 }
                 VStack(alignment: .leading, spacing: 12) {
                     SectionHeading("Remove saved passwords")
-                    Text("Removes your mailboxes and their app passwords, the printer’s access code and the Thingiverse sign-in from this iPhone. Your colors stay. Do this before you delete the app, because iOS can keep passwords after an app is gone.").note()
+                    Text("Removes your mailboxes and their app passwords\(Features.thingiverseSearch ? ", the printer’s access code and the Thingiverse sign-in" : " and the printer’s access code") from this iPhone. Your colors stay. Do this before you delete the app, because iOS can keep passwords after an app is gone.").note()
                     Button("Remove saved passwords", role: .destructive) { askingToForget = true }.buttonStyle(WideButton()).disabled(store.scanStatus != nil)
                     if forgot { Text("Removed. You can also cancel the app passwords in your Google or Apple account.").note() }
                 }
@@ -47,7 +47,7 @@ struct AboutView: View {
             .sheet(isPresented: $writing) { FeedbackView() }
             .confirmationDialog("Remove all saved passwords?", isPresented: $askingToForget, titleVisibility: .visible) {
                 Button("Remove", role: .destructive, action: forget)
-            } message: { Text("You’ll need to connect your mailboxes, printer and Thingiverse again to use them.") }
+            } message: { Text(Features.thingiverseSearch ? "You’ll need to connect your mailboxes, printer and Thingiverse again to use them." : "You’ll need to connect your mailboxes and printer again to use them.") }
         }
     }
 
@@ -57,7 +57,8 @@ struct AboutView: View {
             Text("We don’t collect anything. The app has no account, no ads and no tracking, and we run no server.").fixedSize(horizontal: false, vertical: true)
             Text("Mail: the app connects straight to Gmail or iCloud Mail, searches for filament orders and reads them on this iPhone. It keeps the brand, color, material, quantity, shop, order number, date and delivery status.").note()
             Text("Printer: models, the access code and the status go only between this iPhone and your printer, over your Wi-Fi.").note()
-            Text("Thingiverse: when you look for models, your search words, your sign-in and your internet address go to Thingiverse. You sign in on Thingiverse’s own page, so the app never sees your password. Its own privacy policy applies.").note()
+            if Features.thingiverseSearch { Text("Thingiverse: when you look for models, your search words, your sign-in and your internet address go to Thingiverse. You sign in on Thingiverse’s own page, so the app never sees your password. Its own privacy policy applies.").note() }
+            else { Text("Websites: pages the app opens in Safari, such as Thingiverse, have their own privacy policies.").note() }
             Text("Camera: scans and labels are worked out on this iPhone. Photos of your last 3 scans stay in the app until newer ones replace them.").note()
             Text("Pictures: a picture you choose for coloring a model is only used on this iPhone.").note()
             Text("Your colors are part of your iPhone’s backup, if you make one. Passwords are not copied to another device. To delete everything else, delete the app.").note()

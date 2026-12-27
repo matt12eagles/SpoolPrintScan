@@ -261,6 +261,8 @@ final class Store {
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                     let data = try Data(contentsOf: url)
+                    // iOS leaves a copy here for every file shared with the app.
+                    if url.deletingLastPathComponent().lastPathComponent == "Inbox" { try? FileManager.default.removeItem(at: url) }
                     guard url.pathExtension.lowercased() == "zip" else { return try Self.opened(data, name: url.lastPathComponent) }
                     let names = try ModelArchive.names(in: data)
                     guard let first = names.first else { throw ModelFileError.empty }
@@ -288,7 +290,7 @@ final class Store {
 
     private func show(_ opened: Opened) {
         switch opened {
-        case .model(let edit): model = edit
+        case .model(let edit): open(edit)
         case .choice(let choice): archive = choice
         }
     }
@@ -318,8 +320,9 @@ final class Store {
         guard !openingModel else { return }
         openingModel = true
         Task {
-            model = await Task.detached(priority: .userInitiated) { var edit = ModelEdit(name: name, mesh: mesh, doubt: doubt); if smooth > 0 { edit.smooth(smooth) }; return edit }.value
+            let edit = await Task.detached(priority: .userInitiated) { var edit = ModelEdit(name: name, mesh: mesh, doubt: doubt); if smooth > 0 { edit.smooth(smooth) }; return edit }.value
             openingModel = false
+            open(edit)
         }
     }
 
@@ -339,8 +342,18 @@ final class Store {
 
     /// Opens a model from a search in the Make tab.
     func edit(_ edit: ModelEdit) {
-        model = edit
         tab = .make
+        open(edit)
+    }
+
+    /// Closes the editor first, with the pages on top of it. They would keep the model they were opened with.
+    private func open(_ edit: ModelEdit) {
+        guard model != nil else { model = edit; return }
+        model = nil
+        Task {
+            try? await Task.sleep(for: .seconds(0.7))
+            model = edit
+        }
     }
 
     // MARK: Mailboxes

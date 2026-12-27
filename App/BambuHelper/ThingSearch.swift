@@ -8,6 +8,7 @@ extension Thingiverse {
 
     /// Set once the person has added their key.
     static var saved: Thingiverse? {
+        guard Features.thingiverseSearch else { return nil }
         #if DEBUG
         if let sample { return sample }
         #endif

@@ -1,3 +1,4 @@
+import FilamentCore
 import SwiftUI
 
 @main
@@ -37,6 +38,8 @@ struct RootView: View {
             MakeView().tabItem { Label("Make", systemImage: "cube") }.tag(AppTab.make)
         }
         .onOpenURL { store.openModel(at: $0) }
+        // A sign-in from a version with the search has no use here.
+        .task { if !Features.thingiverseSearch { Keychain.remove(Thingiverse.keychainName) } }
         .alert("Something went wrong", isPresented: $store.showsProblem) {
             Button("OK", role: .cancel) {}
         } message: { Text(store.problem) }

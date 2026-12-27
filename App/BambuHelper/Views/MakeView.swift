@@ -11,7 +11,7 @@ struct MakeView: View {
     @State private var sharpening: ScanLibrary.Scan?
 
     /// Every type known for these files, because other apps, such as Bambu Lab's, bring their own type for 3MF.
-    private static let types = ["stl", "3mf", "zip"].flatMap { UTType.types(tag: $0, tagClass: .filenameExtension, conformingTo: nil) }
+    static let types = ["stl", "3mf", "zip"].flatMap { UTType.types(tag: $0, tagClass: .filenameExtension, conformingTo: nil) }
 
     var body: some View {
         @Bindable var store = store

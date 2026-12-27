@@ -23,7 +23,7 @@ struct HomeView: View {
                     scanning(paint).offset(x: -8, y: 520)
                     step("What colors do we have?", shelfNote(shelf, coming), width: 190) { if isNew { store.openMailboxes() } else { store.tab = .colors } } extra: { dots(shelf) }
                         .offset(x: 188, y: 82)
-                    step("What can I print?", shelf.isEmpty ? "Popular models, and the colors they need." : "Popular models, matched to your colors.", width: 220) { store.tab = .print } extra: { EmptyView() }
+                    step("What can I print?", !Features.thingiverseSearch ? "Find a model, then pick your colors." : shelf.isEmpty ? "Popular models, and the colors they need." : "Popular models, matched to your colors.", width: 220) { store.tab = .print } extra: { EmptyView() }
                         .offset(x: 22, y: 328)
                     step("Scan something to print", ScanView.isSupported ? "Walk around it with your iPhone." : "This needs an iPhone Pro.", width: 196) {
                         if ScanView.isSupported { store.scanObject() } else { store.tab = .make }
