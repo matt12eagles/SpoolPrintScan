@@ -24,7 +24,7 @@ struct BambuHelperApp: App {
     }
 }
 
-enum AppTab: String { case home, colors, print, make }
+enum AppTab: String { case home, colors, scan, print, edit }
 
 struct RootView: View {
     @Environment(Store.self) private var store
@@ -34,8 +34,9 @@ struct RootView: View {
         TabView(selection: $store.tab) {
             HomeView().tabItem { Label("Home", systemImage: "house") }.tag(AppTab.home)
             ShelfView().tabItem { Label("Colors", systemImage: "square.stack.3d.down.right") }.tag(AppTab.colors)
+            ScanHomeView().tabItem { Label("Scan", systemImage: "viewfinder") }.tag(AppTab.scan)
             IdeasView().tabItem { Label("Print", systemImage: "printer") }.tag(AppTab.print)
-            MakeView().tabItem { Label("Make", systemImage: "cube") }.tag(AppTab.make)
+            EditHomeView().tabItem { Label("Edit", systemImage: "pencil") }.tag(AppTab.edit)
         }
         .onOpenURL { store.openModel(at: $0) }
         // A sign-in from a version with the search has no use here.

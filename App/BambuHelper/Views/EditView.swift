@@ -3,10 +3,15 @@ import SwiftUI
 
 struct EditView: View {
     @State var edit: ModelEdit
+    /// The scan this is the first model of. Its photos can still make a better one.
+    var scan: ScanLibrary.Scan?
+    @State private var improving: ScanLibrary.Scan?
+    @State private var improved = false
     /// Marks a spot from the start, only for the automated screenshots.
     var sampleSpot: Int?
     var sampleRepair: ModelEdit.Repair?
     var showsSampleDoubt = false
+    var startsTurning = false
     /// Starts by showing this many print colors.
     var sampleColors: Int?
     @Environment(Store.self) private var store
@@ -118,6 +123,8 @@ struct EditView: View {
 
     private var shownParts: [ModelPart] {
         if showsBefore { return partsBefore }
+        // A base stays level, so it is left out until the turn is done.
+        if turning { return Array((showsScannedColors ? plainParts : parts).prefix(1)) }
         if showsDoubt { return partsWithDoubt }
         return mending || showsScannedColors ? plainParts : parts
     }
@@ -138,12 +145,30 @@ struct EditView: View {
         var turns: Int, areas: Int, smoothing: Int, scale: Float, text: String, placement: ModelEdit.Placement, height: Float, across: Float, up: Float
     }
     @State private var turns = 0
+    /// Taps lay a side flat, and the build plate shows.
+    @State private var turning = false
+    private enum Way: Int, CaseIterable { case spin = 2, forward = 0, sideways = 1 }
+    @State private var way = Way.spin
+    @State private var degrees: Float = 0
+    /// The slider was let go, and the turned model is on its way.
+    @State private var settling = false
+    /// It stands on an edge or a point.
+    @State private var tilted = false
+    @State private var asksAboutTilt = false
+    @State private var goesToPrint = false
     private var shape: Shape { Shape(turns: turns, areas: areaVersion, smoothing: edit.smoothing, scale: edit.scale, text: edit.text, placement: edit.placement, height: edit.textHeight, across: edit.textAcross, up: edit.textUp) }
 
     var body: some View {
         let size = edit.size
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                if let scan, scan.canImprove {
+                    Panel {
+                        Text("Does the scan look off?").font(.headline)
+                        Text("Improve works on spikes, dents and missing sides by building the model again from your photos. It takes a while, and your changes here start over.").note()
+                        Button("Improve") { improving = scan }.buttonStyle(WideButton(onPanel: true))
+                    }
+                }
                 if let baseCut {
                     Panel {
                         Text("This could come loose while printing").font(.headline)
@@ -179,11 +204,8 @@ struct EditView: View {
                     } else {
                         Button("Match a real measurement") { measuring = true }.buttonStyle(WideButton(onPanel: true))
                     }
-                    HStack {
-                        Button("Tip over") { edit.tipForward(); turns += 1; forgetSpot() }.buttonStyle(WideButton(onPanel: true)).disabled(smoothing)
-                        Button("Turn") { edit.spin(); turns += 1; forgetSpot() }.buttonStyle(WideButton(onPanel: true)).disabled(smoothing)
-                    }
                 }
+                turner
                 Panel {
                     HStack {
                         Text("Smooth the surface").font(.headline)
@@ -203,7 +225,7 @@ struct EditView: View {
                     }
                 }
                 Panel {
-                    Toggle(isOn: Binding(get: { mending }, set: { mending = $0; if $0 { painting = false } })) { Text("Fix a dent").font(.headline) }
+                    Toggle(isOn: Binding(get: { mending }, set: { mending = $0; if $0 { painting = false; turning = false } })) { Text("Fix a dent").font(.headline) }
                     if mending {
                         Text(mendNote ?? (spot == nil ? "Press on the middle of the dent in the picture and drag outward until the blue area covers it. To turn the model, drag beside it." : "The blue area will be reshaped to follow the curve around it. Drag again to change it.")).note()
                         if spot != nil { slider("\(Int(mendSize)) mm across", $mendSize, 4...widest, step: 1) }
@@ -242,7 +264,11 @@ struct EditView: View {
                              spot = picked.triangle
                              if let width = picked.width { mendSize = min(widest, width) }
                          } : nil,
-                         tapped: painting ? (canPaint ? { stroke($0, at: $1) } : nil) : showsPaint ? { triangle, _ in patch = triangle } : nil).frame(height: 260).background(Color(hex: "#D5DCDF"))
+                         tapped: tapAction,
+                         plate: mending || painting || showsBefore ? nil : Printer.room(of: printer).map { SIMD2($0.x, $0.y) } ?? SIMD2(256, 256),
+                         turning: turning,
+                         lean: turning ? ModelPreview.Lean(axis: way.rawValue, degrees: degrees) : nil,
+                         turned: canTurn ? { turn in settling = true; change { $0.turnByHand(turn) } } : nil).frame(height: turning ? 360 : 260).background(Color(hex: "#D5DCDF"))
                 .overlay { if result == nil { ProgressView() } }
                 .overlay(alignment: .top) {
                     if let label = showsBefore ? "Before the fix" : mending && spot != nil ? "\(Int(mendSize)) mm across" : edit.lastShape != nil ? "After the fix" : nil {
@@ -250,7 +276,14 @@ struct EditView: View {
                     }
                 }
                 .overlay(alignment: .bottom) {
-                    if painting {
+                    if tilted, !settling, !mending, !painting {
+                        HStack {
+                            Text("Tilted, may fall over").font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(minHeight: 44).background(.regularMaterial, in: Capsule())
+                            Spacer()
+                            pill("Snap to the plate") { snap() }.disabled(smoothing)
+                        }.padding(10)
+                    }
+                    else if painting {
                         if edit.isPainted, edit.canUndoMend { HStack { Spacer(); pill("Undo") { undoStroke() }.disabled(smoothing) }.padding(10) }
                     }
                     else if showsPaint, let patch { patchBar(patch) }
@@ -269,11 +302,22 @@ struct EditView: View {
         }
         .safeAreaInset(edge: .bottom) {
             if !typing {
-                NavigationLink("Get it to the printer") { PrintView(name: edit.name, parts: parts, credit: edit.credit, isScan: !edit.original.colors.isEmpty, text: edit.text) }.buttonStyle(WideButton(filled: true)).disabled(result == nil || coloring || painted == nil && (areas?.colors.count ?? 0) > 1)
+                Button("Get it to the printer") { if tilted { asksAboutTilt = true } else { goesToPrint = true } }.buttonStyle(WideButton(filled: true)).disabled(result == nil || coloring || settling || painted == nil && (areas?.colors.count ?? 0) > 1)
                     .padding(.horizontal, 20).padding(.vertical, 12).background(Theme.background)
             }
         }
+        .navigationDestination(isPresented: $goesToPrint) { PrintView(name: edit.name, parts: parts, credit: edit.credit, isScan: !edit.original.colors.isEmpty, text: edit.text) }
+        .confirmationDialog("This model is tilted", isPresented: $asksAboutTilt, titleVisibility: .visible) {
+            Button("Snap to the plate") { snap() }
+            Button("Print it tilted") { goesToPrint = true }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("It stands on an edge or a point, so it could come loose or need many supports.") }
+        // The better model opens after the cover is gone, because that closes this page.
+        .fullScreenCover(item: $improving, onDismiss: { if improved, let scan { store.openScan(scan, improved: true) } }) { scan in
+            ImproveView(scan: scan) { improved = $0; improving = nil }
+        }
         .onAppear { if let sampleSpot { mending = true; spot = sampleSpot } }
+        .onAppear { if startsTurning { turning = true } }
         .onAppear { if showsSampleDoubt { showsDoubt = true } }
         .onAppear { if let sampleRepair { repair(sampleRepair, "The model is round now.") } }
         .onChange(of: store.usesLoadedOnly) { _, only in
@@ -306,12 +350,12 @@ struct EditView: View {
             if result != nil { try? await Task.sleep(for: .milliseconds(120)) }
             guard !Task.isCancelled else { return }
             let edit = edit, areas = areas
-            let (next, colored) = await Task.detached(priority: .userInitiated) { () -> (ModelEdit.Result, Painted?) in
+            let (next, colored, tips) = await Task.detached(priority: .userInitiated) { () -> (ModelEdit.Result, Painted?, Bool) in
                 let text = edit.text.trimmingCharacters(in: .whitespaces)
                 let next = edit.assembled(letters: text.isEmpty ? nil : TextMesh.make(text))
-                return (next, Self.paint(next.model, with: areas))
+                return (next, Self.paint(next.model, with: areas), edit.isTilted)
             }.value
-            if !Task.isCancelled { result = next; painted = colored }
+            if !Task.isCancelled { result = next; painted = colored; tilted = tips; if settling, !smoothing { settling = false; degrees = 0 } }
         }
     }
 
@@ -367,6 +411,76 @@ struct EditView: View {
         coloring = false
     }
 
+    /// What a tap on the model does.
+    private var tapAction: ((Int, SIMD3<Float>) -> Void)? {
+        if turning { return canTurn ? { lay($0, at: $1) } : nil }
+        if painting { return canPaint ? { stroke($0, at: $1) } : nil }
+        return showsPaint ? { triangle, _ in patch = triangle } : nil
+    }
+
+    // MARK: Turning
+
+    private var turner: some View {
+        Panel {
+            Toggle(isOn: $turning) { Text("Turn and lay flat").font(.headline) }
+            Text(turning ? "Drag the model to turn it any way. Tap a side to lay that side on the plate. Drag beside the model to look around." : "Turn the model any way with your finger, or tap a side to lay it on the build plate.").note()
+            if turning {
+                Button("Snap to the plate") { snap() }.buttonStyle(WideButton(filled: true)).disabled(!canTurn)
+                Text("Finds the side with the most plate contact, so it holds better and needs fewer supports.").note()
+                if edit.isTurned { Button("Back to how it was") { change { $0.turnBack() } }.buttonStyle(WideButton(onPanel: true)).disabled(!canTurn) }
+                DisclosureGroup("Turn by an exact angle") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Picker("Which way to turn", selection: $way) {
+                            Text("Spin").tag(Way.spin)
+                            Text("Forward").tag(Way.forward)
+                            Text("Sideways").tag(Way.sideways)
+                        }.pickerStyle(.segmented)
+                        Text("\(Int(degrees))°").font(.subheadline.weight(.medium)).monospacedDigit()
+                        Slider(value: $degrees, in: -180...180, step: 5) { Text("Degrees") } onEditingChanged: { dragging in if !dragging { turnBySlider() } }
+                    }.disabled(!canTurn).padding(.top, 10)
+                }.font(.subheadline.weight(.medium))
+            } else {
+                HStack {
+                    Button("Tip over") { change { $0.tipForward() } }.buttonStyle(WideButton(onPanel: true)).disabled(smoothing)
+                    Button("Turn") { change { $0.spin() } }.buttonStyle(WideButton(onPanel: true)).disabled(smoothing)
+                }
+            }
+        }
+        .onChange(of: turning) { _, on in
+            degrees = 0
+            settling = false
+            guard on else { return }
+            mending = false; painting = false; patch = nil; showsBefore = false; showsDoubt = false
+        }
+    }
+
+    private func change(_ turn: @escaping @Sendable (inout ModelEdit) -> Void) {
+        forgetSpot()
+        reshape(turn)
+    }
+
+    private var canTurn: Bool { turning && !smoothing && !settling && result != nil }
+
+    private func snap() {
+        settling = true
+        strokes += 1
+        change { $0.snapToPlate() }
+    }
+
+    private func turnBySlider() {
+        guard degrees != 0, canTurn else { degrees = 0; return }
+        settling = true
+        let turn = Turn(axis: way.rawValue, degrees: degrees)
+        change { $0.turn(turn) }
+    }
+
+    /// The slider's angle is not part of the model yet, but it is always back at 0 when a tap counts.
+    private func lay(_ triangle: Int, at place: SIMD3<Float>) {
+        guard let mesh = shownParts.first?.mesh, let side = mesh.facing(triangle, near: place) else { return }
+        change { $0.layFlat(side) }
+        strokes += 1
+    }
+
     // MARK: Tap to paint
 
     private var ready: Bool { result != nil && !smoothing && !coloring }
@@ -413,7 +527,7 @@ struct EditView: View {
         .onChange(of: painting) { _, on in
             paintNote = nil
             guard on else { return }
-            mending = false; patch = nil; showsBefore = false; showsDoubt = false; showsScannedColors = false
+            mending = false; turning = false; patch = nil; showsBefore = false; showsDoubt = false; showsScannedColors = false
             if spotSize == 0 { spotSize = max(3, (max(edit.size.x, edit.size.y, edit.size.z) * 0.1).rounded()) }
         }
     }

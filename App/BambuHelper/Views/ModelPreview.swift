@@ -19,6 +19,8 @@ import SwiftUI
     }
 }
 
+private extension simd_quatf { static let upright = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1) }
+
 /// A model you can turn with a finger.
 struct ModelPreview: UIViewRepresentable {
     var parts: [ModelPart]
@@ -42,6 +44,20 @@ struct ModelPreview: UIViewRepresentable {
     /// Turns the model to this angle whenever it changes. The person can still turn it.
     var pose: PhotoPose?
 
+    /// Shows a see-through build plate of this size under the model, in millimeters.
+    var plate: SIMD2<Float>?
+    /// Keeps the plate still and in view, so the model can turn on it.
+    var turning = false
+    /// Turns the model on the plate while the person drags a slider. The axis is as in `Turn`.
+    var lean: Lean?
+    /// Called when the person lets go after turning the model with a finger. It stays turned until its new shape comes in.
+    var turned: ((Turn) -> Void)?
+
+    struct Lean: Equatable {
+        var axis: Int
+        var degrees: Float
+    }
+
     struct Spot: Equatable {
         var triangle: Int
         /// Millimeters across. Nil for a tap.
@@ -51,6 +67,7 @@ struct ModelPreview: UIViewRepresentable {
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var picked: ((Spot) -> Void)?
         var tapped: ((Int, SIMD3<Float>) -> Void)?
+        var turned: ((Turn) -> Void)?
         var shownSpot: Spot?
         let mark = SCNNode()
         private var start: (triangle: Int, place: SCNVector3)?
@@ -79,6 +96,18 @@ struct ModelPreview: UIViewRepresentable {
         }
 
         @objc func drag(_ gesture: UIPanGestureRecognizer) {
+            if turning {
+                guard let view = gesture.view as? SCNView, let eye = view.pointOfView?.presentation else { return }
+                let moved = gesture.translation(in: view)
+                gesture.setTranslation(.zero, in: view)
+                turn(right: Float(moved.x), down: Float(moved.y), seenFrom: eye)
+                switch gesture.state {
+                case .ended: letGo()
+                case .cancelled, .failed: byHand = .upright; place()
+                default: break
+                }
+                return
+            }
             guard let picked, let start, let view = gesture.view as? SCNView else { return }
             // Measured at the depth of the spot, so it works past the model's edge too.
             let depth = view.projectPoint(start.place).z, finger = gesture.location(in: view)
@@ -87,12 +116,31 @@ struct ModelPreview: UIViewRepresentable {
             picked(Spot(triangle: start.triangle, width: max(4, (simd_distance(from, to) * 2).rounded())))
         }
 
-        /// A drag that starts on the model sets the area. One that starts beside it turns the view.
+        /// Rolls the model under the finger, whichever way the person looks at it.
+        func turn(right: Float, down: Float, seenFrom eye: SCNNode) {
+            let far = (right * right + down * down).squareRoot()
+            guard far > 0 else { return }
+            let axis = holder.simdOrientation.inverse.act(eye.simdWorldRight * down + eye.simdWorldUp * right)
+            // Across the width of the picture is about half a turn.
+            byHand = (simd_quatf(angle: far * .pi / 340, axis: simd_normalize(axis)) * byHand).normalized
+            place()
+        }
+
+        private func letGo() {
+            let turn = byHand.angle > .pi ? simd_quatf(angle: 2 * .pi - byHand.angle, axis: -byHand.axis) : byHand
+            guard turn.angle > 0.01, let turned else { byHand = .upright; return place() }
+            turned(Turn(around: turn.axis, degrees: turn.angle * 180 / .pi))
+        }
+
+        /// A drag that starts on the model turns it or sets the area. One that starts beside it turns the view.
         func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
             guard let pan = gesture as? UIPanGestureRecognizer else { return picked != nil || tapped != nil }
-            guard picked != nil, let view = pan.view as? SCNView else { return false }
+            guard picked != nil || turned != nil, let view = pan.view as? SCNView else { return false }
             let now = pan.location(in: view), moved = pan.translation(in: view)
-            guard let hit = hit(view, CGPoint(x: now.x - moved.x, y: now.y - moved.y)) else { return false }
+            let from = CGPoint(x: now.x - moved.x, y: now.y - moved.y)
+            // Close to the model is good enough, because small ones are hard to hit.
+            if turned != nil { return [(0, 0), (22, 0), (-22, 0), (0, 22), (0, -22)].contains { hit(view, CGPoint(x: from.x + $0.0, y: from.y + $0.1)) != nil } }
+            guard let hit = hit(view, from) else { return false }
             start = (hit.faceIndex, hit.worldCoordinates)
             return true
         }
@@ -133,27 +181,130 @@ struct ModelPreview: UIViewRepresentable {
             material.writesToDepthBuffer = false
             return material
         }
+        let plate = SCNNode()
+        var plateSize: SIMD2<Float>?
         var shown: [ModelPart] = []
         var scanned = false
         let holder = SCNNode()
         let camera = SCNNode()
         var framed = false
         var pose: PhotoPose?
+        var turning = false
+        var lean: Lean?
+        var offsets: [SIMD3<Float>] = []
+        /// How far the person turned the model with a finger since its shape last changed.
+        var byHand = simd_quatf.upright
+
+        /// Sets the size of the model in the picture. It stays the same however the model is turned.
+        func frame(room: Float) {
+            guard let bounds = Self.bounds(of: shown) else { return }
+            var reach = max(1, (bounds.size * bounds.size).sum().squareRoot()) + room
+            holder.simdPosition = SIMD3(-bounds.center.x, -bounds.center.z, bounds.center.y) / reach
+            if turning, let points = shown.first?.mesh.points, !points.isEmpty {
+                let middle = points.reduce(.zero, +) / Float(points.count)
+                let radius = points.reduce(0) { max($0, simd_distance_squared($1, middle)) }.squareRoot()
+                // Small models leave some of the plate in view, so it can be recognized.
+                reach = max(1, radius * 2.4, (plateSize?.max() ?? 0) * 0.7)
+                holder.simdPosition = SIMD3(0, -0.85 * radius / reach, 0)
+            }
+            holder.simdScale = SIMD3(repeating: 1 / reach)
+        }
+
+        /// Puts each part where it belongs. While turning, the model always rests on the plate, in the middle.
+        func place() {
+            var turn = simd_quatf.upright, shift = SIMD3<Float>.zero
+            if turning, let points = shown.first?.mesh.points, !points.isEmpty {
+                var axis = SIMD3<Float>.zero
+                axis[lean?.axis ?? 0] = 1
+                turn = simd_quatf(angle: (lean?.degrees ?? 0) * .pi / 180, axis: axis) * byHand
+                let m = simd_float3x3(turn)
+                var low = SIMD3<Float>(repeating: .infinity), high = -low
+                for point in points { let p = m * point; low = simd_min(low, p); high = simd_max(high, p) }
+                shift = -SIMD3((low.x + high.x) / 2, (low.y + high.y) / 2, low.z)
+            }
+            for (index, node) in holder.childNodes.enumerated() {
+                node.simdOrientation = turn
+                node.simdPosition = shift + (offsets.indices.contains(index) ? offsets[index] : .zero)
+            }
+            plate.simdTransform = holder.simdTransform
+            // A hair lower, so it doesn't flicker through the bottom of the model.
+            if turning { plate.childNodes.first?.simdPosition = SIMD3(0, 0, -0.2) }
+            else if let bounds = Self.bounds(of: shown) { plate.childNodes.first?.simdPosition = SIMD3(bounds.center.x, bounds.center.y, bounds.low.z - 0.2) }
+        }
+
+        private static func bounds(of parts: [ModelPart]) -> (low: SIMD3<Float>, high: SIMD3<Float>, center: SIMD3<Float>, size: SIMD3<Float>)? {
+            var whole = Mesh()
+            for part in parts { if let bounds = part.mesh.bounds { whole.points += [bounds.low, bounds.high] } }
+            return whole.bounds.map { ($0.low, $0.high, $0.center, $0.size) }
+        }
+
+        /// It lies outside the holder, so taps go through it, also from below.
+        func showPlate(_ size: SIMD2<Float>?) {
+            plate.isHidden = size == nil
+            guard let size, plateSize != size else { return }
+            plateSize = size
+            plate.childNodes.forEach { $0.removeFromParentNode() }
+            let sheet = SCNNode(geometry: SCNPlane(width: CGFloat(size.x), height: CGFloat(size.y)))
+            let look = Self.flat(.white)
+            look.diffuse.contents = Self.square
+            look.diffuse.wrapS = .repeat
+            look.diffuse.wrapT = .repeat
+            look.diffuse.mipFilter = .linear
+            look.diffuse.maxAnisotropy = 8
+            look.diffuse.contentsTransform = SCNMatrix4MakeScale(size.x / 20, size.y / 20, 1)
+            sheet.geometry?.firstMaterial = look
+            let rim = Self.flat(UIColor(red: 0.16, green: 0.24, blue: 0.28, alpha: 0.85)), wide = CGFloat(1.6)
+            for side in [Float(-1), 1] {
+                for (shape, place) in [(SCNPlane(width: CGFloat(size.x) + wide, height: wide), SIMD3(0, side * size.y / 2, 0)),
+                                       (SCNPlane(width: wide, height: CGFloat(size.y) + wide), SIMD3(side * size.x / 2, 0, 0))] {
+                    shape.firstMaterial = rim
+                    let edge = SCNNode(geometry: shape)
+                    edge.simdPosition = place
+                    edge.renderingOrder = 2
+                    sheet.addChildNode(edge)
+                }
+            }
+            sheet.renderingOrder = 1
+            plate.addChildNode(sheet)
+        }
+
+        /// 20 mm of the plate.
+        private static let square = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64)).image { context in
+            UIColor(red: 0.2, green: 0.32, blue: 0.38, alpha: 0.3).setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
+            UIColor(red: 0.16, green: 0.24, blue: 0.28, alpha: 0.45).setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 64, height: 2))
+            context.fill(CGRect(x: 0, y: 2, width: 2, height: 62))
+        }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> SCNView {
         let view = SCNView()
+        view.scene = Self.scene(context.coordinator)
+        view.pointOfView = context.coordinator.camera
+        view.allowsCameraControl = true
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap))
+        let drag = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.drag))
+        drag.maximumNumberOfTouches = 1
+        for gesture in [tap, drag] { gesture.delegate = context.coordinator; view.addGestureRecognizer(gesture) }
+        view.antialiasingMode = .multisampling4X
+        view.backgroundColor = .clear
+        angle?.view = view
+        return view
+    }
+
+    static func scene(_ state: Coordinator) -> SCNScene {
         let scene = SCNScene()
-        let camera = context.coordinator.camera
+        let camera = state.camera
         camera.camera = SCNCamera()
         camera.camera?.fieldOfView = 35
         // A narrow range, so the color over a dent isn't lost in the surface under it.
         camera.camera?.zNear = 0.05
         camera.camera?.zFar = 20
         scene.rootNode.addChildNode(camera)
-        scene.rootNode.addChildNode(context.coordinator.holder)
+        scene.rootNode.addChildNode(state.holder)
         let sky = SCNNode()
         sky.light = SCNLight()
         sky.light?.type = .ambient
@@ -166,42 +317,43 @@ struct ModelPreview: UIViewRepresentable {
         sun.eulerAngles = SCNVector3(-0.9, -0.5, 0)
         scene.rootNode.addChildNode(sun)
         // Print models have z pointing up and SceneKit has y.
-        context.coordinator.holder.eulerAngles.x = -.pi / 2
-        view.scene = scene
-        view.pointOfView = camera
-        view.allowsCameraControl = true
-        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap))
-        let drag = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.drag))
-        drag.maximumNumberOfTouches = 1
-        for gesture in [tap, drag] { gesture.delegate = context.coordinator; view.addGestureRecognizer(gesture) }
+        state.holder.eulerAngles.x = -.pi / 2
         // Beside the holder rather than in it, so the holder's children stay one per part.
-        scene.rootNode.addChildNode(context.coordinator.mark)
-        view.antialiasingMode = .multisampling4X
-        view.backgroundColor = .clear
-        angle?.view = view
-        return view
+        scene.rootNode.addChildNode(state.mark)
+        scene.rootNode.addChildNode(state.plate)
+        return scene
     }
 
     func updateUIView(_ view: SCNView, context: Context) {
+        refresh(context.coordinator)
         let state = context.coordinator
+        if let pose, pose != state.pose {
+            state.pose = pose
+            let turn = pose.turn * .pi / 180, rise = pose.rise * .pi / 180
+            state.camera.simdPosition = SIMD3(-sin(turn) * cos(rise), sin(rise), cos(turn) * cos(rise)) * 1.6
+            state.camera.look(at: SCNVector3Zero, up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1))
+            view.pointOfView = state.camera
+        }
+    }
+
+    func refresh(_ state: Coordinator) {
         state.picked = picked
         state.tapped = tapped
+        state.turned = turned
+        state.lean = lean
+        state.offsets = offsets
+        let framesAgain = turning != state.turning || plate != nil && plate != state.plateSize
+        if turning != state.turning { state.byHand = .upright }
+        state.turning = turning
+        state.showPlate(plate)
         var shapesChanged = false
         defer {
-            for (node, offset) in zip(state.holder.childNodes, offsets) { node.simdPosition = offset }
+            if shapesChanged || framesAgain { state.frame(room: room) }
+            state.place()
             if state.shownSpot != spot || shapesChanged {
                 state.shownSpot = spot
                 state.mark.simdTransform = state.holder.simdTransform
                 state.show(spot, on: parts.first?.mesh)
-            }
-        }
-        defer {
-            if let pose, pose != state.pose {
-                state.pose = pose
-                let turn = pose.turn * .pi / 180, rise = pose.rise * .pi / 180
-                state.camera.simdPosition = SIMD3(-sin(turn) * cos(rise), sin(rise), cos(turn) * cos(rise)) * 1.6
-                state.camera.look(at: SCNVector3Zero, up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1))
-                view.pointOfView = state.camera
             }
         }
         guard parts != state.shown || showsScannedColors != state.scanned else { return }
@@ -213,15 +365,9 @@ struct ModelPreview: UIViewRepresentable {
             return
         }
         shapesChanged = true
+        state.byHand = .upright
         state.holder.childNodes.forEach { $0.removeFromParentNode() }
         for part in parts { state.holder.addChildNode(SCNNode(geometry: Self.geometry(part, scanned: showsScannedColors))) }
-        var whole = Mesh()
-        for part in parts { if let bounds = part.mesh.bounds { whole.points += [bounds.low, bounds.high] } }
-        guard let bounds = whole.bounds else { return }
-        // Keeps the size of the whole print steady in view, and leaves the angle the person chose.
-        let reach = max(1, (bounds.size * bounds.size).sum().squareRoot()) + room
-        state.holder.scale = SCNVector3(1 / reach, 1 / reach, 1 / reach)
-        state.holder.position = SCNVector3(-bounds.center.x / reach, -bounds.center.z / reach, bounds.center.y / reach)
         if !state.framed {
             state.framed = true
             state.camera.position = SCNVector3(0.42, 0.58, 1.38)

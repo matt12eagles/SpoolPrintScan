@@ -57,11 +57,19 @@ public struct SlicedPrint: Equatable, Sendable {
 }
 
 public enum BambuEngine {
+    /// What the model is printed in. All colors of a print are the same material.
+    public enum Material: String, CaseIterable, Sendable {
+        /// Bambu PLA Basic, each printer's own default.
+        case pla = "PLA"
+        /// Bambu Studio's Generic PETG, which is slow enough for any brand.
+        case petg = "PETG"
+    }
+
     /// The printers whose profiles are in this package, each with every size in `nozzles`.
     public static let printers = ["A1", "A1 mini", "A2L", "H2C", "H2D", "H2D Pro", "H2S", "H3C", "P1P", "P1S", "P2S", "P3C", "X1", "X1 Carbon", "X1E", "X2D"]
     public static let nozzles = ["0.2", "0.4", "0.6", "0.8"]
 
-    /// Saves a Bambu Studio project (.3mf) with one Bambu PLA Basic filament per color.
+    /// Saves a Bambu Studio project (.3mf) with one filament per color.
     ///
     /// Works away from the main thread, one project at a time; more calls wait their turn. A save that has
     /// started runs to its end even if the task is cancelled. Nothing is sliced.
@@ -72,6 +80,7 @@ public enum BambuEngine {
     ///   - colors: 1 to 16 colors as "#RRGGBB".
     ///   - printer: A name from `printers`, such as "P1S".
     ///   - nozzle: A size from `nozzles`.
+    ///   - material: Sets the temperatures, fans and speeds, for the textured plate.
     ///   - supports: Turns on Bambu Studio's automatic tree supports for parts that hang in the air. They are made when the
     ///     project is sliced. The model then keeps more distance from the purge tower: 5 mm and a tenth of its height, up to
     ///     25 mm, or less if the plate has no more. Supports of tall models can now and then reach further than that.
@@ -80,26 +89,26 @@ public enum BambuEngine {
     /// - Returns: Things worth telling the user, one sentence each, in English. Warnings that need slicing, such as parts in mid-air without supports, are not among them.
     /// - Throws: `BambuEngineError`, or `CancellationError` if the task was cancelled before its turn.
     public static func saveProject(points: [SIMD3<Float>], triangles: [SIMD3<UInt32>], triangleColors: [UInt8], colors: [String],
-                                   printer: String, nozzle: String = "0.4", supports: Bool = false, name: String = "Model",
+                                   printer: String, nozzle: String = "0.4", material: Material = .pla, supports: Bool = false, name: String = "Model",
                                    pictures: BambuPictures = BambuPictures(), to output: URL) async throws -> [String] {
         try await onEngineThread { _ in
-            try run(points, triangles, triangleColors, colors, printer, nozzle, supports, name, pictures, output) { input, message, messageSize, notes, notesSize in
+            try run(points, triangles, triangleColors, colors, printer, nozzle, material, supports, name, pictures, output) { input, message, messageSize, notes, notesSize in
                 bp_save_project(&input, message, messageSize, notes, notesSize)
             }
         }
     }
 
-    /// Slices a model and saves the file a printer can print: a .gcode.3mf with one Bambu PLA Basic filament per color.
+    /// Slices a model and saves the file a printer can print: a .gcode.3mf with one filament per color.
     ///
     /// The parameters are those of `saveProject`. The engine draws the file's pictures itself. Stops soon after the task is cancelled.
     /// - Parameter progress: Called with 0 to 100, on another thread.
     public static func slice(points: [SIMD3<Float>], triangles: [SIMD3<UInt32>], triangleColors: [UInt8], colors: [String],
-                             printer: String, nozzle: String = "0.4", supports: Bool = false, name: String = "Model", to output: URL,
+                             printer: String, nozzle: String = "0.4", material: Material = .pla, supports: Bool = false, name: String = "Model", to output: URL,
                              progress: @escaping @Sendable (Int) -> Void = { _ in }) async throws -> SlicedPrint {
         try await onEngineThread { cancelled in
             let watcher = Watcher(cancelled: cancelled, progress: progress)
             var sliced = bp_sliced()
-            let warnings = try run(points, triangles, triangleColors, colors, printer, nozzle, supports, name, BambuPictures(), output) { input, message, messageSize, notes, notesSize in
+            let warnings = try run(points, triangles, triangleColors, colors, printer, nozzle, material, supports, name, BambuPictures(), output) { input, message, messageSize, notes, notesSize in
                 withExtendedLifetime(watcher) {
                     bp_slice_project(&input, { percent, context in
                         let watcher = Unmanaged<Watcher>.fromOpaque(context!).takeUnretainedValue()
@@ -150,7 +159,7 @@ public enum BambuEngine {
     private typealias Call = (inout bp_project, UnsafeMutablePointer<CChar>, Int, UnsafeMutablePointer<CChar>, Int) -> Int32
 
     private static func run(_ points: [SIMD3<Float>], _ triangles: [SIMD3<UInt32>], _ triangleColors: [UInt8], _ colors: [String],
-                             _ printer: String, _ nozzle: String, _ supports: Bool, _ name: String, _ pictures: BambuPictures,
+                             _ printer: String, _ nozzle: String, _ material: Material, _ supports: Bool, _ name: String, _ pictures: BambuPictures,
                              _ output: URL, _ call: Call) throws -> [String] {
         guard triangleColors.count == triangles.count else {
             throw BambuEngineError.badInput("The model has \(triangles.count) triangles but \(triangleColors.count) color numbers.")
@@ -160,6 +169,7 @@ public enum BambuEngine {
         guard let resources = Bundle.module.url(forResource: "engine", withExtension: nil) else {
             throw BambuEngineError.engine("The printer profiles are missing from the app.")
         }
+        let filament = try preset(material, printer, nozzle, resources)
         let work = FileManager.default.temporaryDirectory.appendingPathComponent("BambuEngine", isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -198,6 +208,7 @@ public enum BambuEngine {
                             input.color_count = colors.count
                             input.printer = UnsafePointer(strings.add("Bambu Lab " + printer))
                             input.nozzle = UnsafePointer(strings.add(nozzle))
+                            if let filament { input.filament = UnsafePointer(strings.add(filament)) }
                             input.plate = picture(0)
                             input.no_light = picture(1)
                             input.top = picture(2)
@@ -220,6 +231,16 @@ public enum BambuEngine {
         case BP_SAVE_FAILED: throw BambuEngineError.couldNotSave("The project file couldn't be written. The iPhone may be out of space.")
         default: throw BambuEngineError.engine("Bambu Studio's engine stopped: \(text)")
         }
+    }
+
+    /// The name of Bambu Studio's settings for this material. Nil for the printer's own default.
+    private static func preset(_ material: Material, _ printer: String, _ nozzle: String, _ resources: URL) throws -> String? {
+        guard material != .pla else { return nil }
+        let names = try? JSONDecoder().decode([String: [String: String]].self, from: Data(contentsOf: resources.appendingPathComponent("filaments.json")))
+        guard let name = names?[material.rawValue]?["Bambu Lab \(printer) \(nozzle) nozzle"] else {
+            throw BambuEngineError.unknownPrinter("There are no \(material.rawValue) settings for a Bambu Lab \(printer) with a \(nozzle) mm nozzle.")
+        }
+        return name
     }
 
     /// A decoded picture: red, green, blue, alpha, one byte each, top row first.

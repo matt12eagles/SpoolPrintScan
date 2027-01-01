@@ -14,6 +14,9 @@ enum ScanLibrary {
         var improvedModel: URL { folder.appending(path: "improved.plist") }
         /// The first model as it was with a side cut off, kept after it was built again past the edge of the box.
         var cutModel: URL { folder.appending(path: "cut.usdz") }
+        /// The first model as it was before it was built again with more of the photos.
+        var gapModel: URL { folder.appending(path: "gap.usdz") }
+        var wasFilled: Bool { FileManager.default.fileExists(atPath: gapModel.path) }
         /// The model with its small details raised, and the builds that it is made from.
         var sharpModel: URL { folder.appending(path: "sharp.plist") }
         var isSharp: Bool { FileManager.default.fileExists(atPath: sharpModel.path) }

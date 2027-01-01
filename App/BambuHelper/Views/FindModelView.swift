@@ -25,7 +25,7 @@ struct FindModelView: View {
             }
             if !store.ledger.shelf.isEmpty { NavigationLink("Color ideas from your shelf") { IdeaListView() }.font(.subheadline.weight(.semibold)) }
         }
-        .fileImporter(isPresented: $choosingFile, allowedContentTypes: MakeView.types) { result in
+        .fileImporter(isPresented: $choosingFile, allowedContentTypes: EditHomeView.types) { result in
             if case .success(let url) = result { store.openModel(at: url) }
         }
     }

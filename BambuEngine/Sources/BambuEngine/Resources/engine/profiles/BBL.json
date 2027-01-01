@@ -100,6 +100,126 @@
    "sub_path": "filament/fdm_filament_common.json"
   },
   {
+   "name": "fdm_filament_pet",
+   "sub_path": "filament/fdm_filament_pet.json"
+  },
+  {
+   "name": "Generic PETG @base",
+   "sub_path": "filament/Generic PETG @base.json"
+  },
+  {
+   "name": "Generic PETG",
+   "sub_path": "filament/Generic PETG.json"
+  },
+  {
+   "name": "Generic PETG @0.2 nozzle",
+   "sub_path": "filament/Generic PETG @0.2 nozzle.json"
+  },
+  {
+   "name": "Generic PETG @BBL A1",
+   "sub_path": "filament/Generic PETG @BBL A1.json"
+  },
+  {
+   "name": "Generic PETG @BBL A1 0.2 nozzle",
+   "sub_path": "filament/Generic PETG @BBL A1 0.2 nozzle.json"
+  },
+  {
+   "name": "Generic PETG @BBL A1M",
+   "sub_path": "filament/Generic PETG @BBL A1M.json"
+  },
+  {
+   "name": "Generic PETG @BBL A1M 0.2 nozzle",
+   "sub_path": "filament/Generic PETG @BBL A1M 0.2 nozzle.json"
+  },
+  {
+   "name": "Generic PETG @BBL A2L",
+   "sub_path": "filament/Generic PETG @BBL A2L.json"
+  },
+  {
+   "name": "Generic PETG @BBL A2L 0.2 nozzle",
+   "sub_path": "filament/Generic PETG @BBL A2L 0.2 nozzle.json"
+  },
+  {
+   "name": "Generic PETG @BBL H2C",
+   "sub_path": "filament/Generic PETG @BBL H2C.json"
+  },
+  {
+   "name": "Generic PETG @BBL H2C 0.2 nozzle",
+   "sub_path": "filament/Generic PETG @BBL H2C 0.2 nozzle.json"
+  },
+  {
+   "name": "Generic PETG @BBL H2C 0.4 nozzle",
+   "sub_path": "filament/Generic PETG @BBL H2C 0.4 nozzle.json"
+  },
+  {
+   "name": "Generic PETG @BBL H2D",
+   "sub_path": "filament/Generic PETG @BBL H2D.json"
+  },
+  {
+   "name": "Generic PETG @BBL H2D 0.2 nozzle",
+   "sub_path": "filament/Generic PETG @BBL H2D 0.2 nozzle.json"
+  },
+  {
+   "name": "Generic PETG @BBL H2DP",
+   "sub_path": "filament/Generic PETG @BBL H2DP.json"
+  },
+  {
+   "name": "Generic PETG @BBL H2DP 0.2 nozzle",
+   "sub_path": "filament/Generic PETG @BBL H2DP 0.2 nozzle.json"
+  },
+  {
+   "name": "Generic PETG @BBL H2S",
+   "sub_path": "filament/Generic PETG @BBL H2S.json"
+  },
+  {
+   "name": "Generic PETG @BBL H2S 0.2 nozzle",
+   "sub_path": "filament/Generic PETG @BBL H2S 0.2 nozzle.json"
+  },
+  {
+   "name": "Generic PETG @BBL H3C",
+   "sub_path": "filament/Generic PETG @BBL H3C.json"
+  },
+  {
+   "name": "Generic PETG @BBL H3C 0.2 nozzle",
+   "sub_path": "filament/Generic PETG @BBL H3C 0.2 nozzle.json"
+  },
+  {
+   "name": "Generic PETG @BBL P1P",
+   "sub_path": "filament/P1P/Generic PETG @BBL P1P.json"
+  },
+  {
+   "name": "Generic PETG @BBL P1P 0.2 nozzle",
+   "sub_path": "filament/P1P/Generic PETG @BBL P1P 0.2 nozzle.json"
+  },
+  {
+   "name": "Generic PETG @BBL P2S",
+   "sub_path": "filament/Generic PETG @BBL P2S.json"
+  },
+  {
+   "name": "Generic PETG @BBL P2S 0.2 nozzle",
+   "sub_path": "filament/Generic PETG @BBL P2S 0.2 nozzle.json"
+  },
+  {
+   "name": "Generic PETG @BBL P3C",
+   "sub_path": "filament/Generic PETG @BBL P3C.json"
+  },
+  {
+   "name": "Generic PETG @BBL P3C 0.2 nozzle",
+   "sub_path": "filament/Generic PETG @BBL P3C 0.2 nozzle.json"
+  },
+  {
+   "name": "Generic PETG @BBL X2D",
+   "sub_path": "filament/Generic PETG @BBL X2D.json"
+  },
+  {
+   "name": "Generic PETG @BBL X2D 0.2 nozzle",
+   "sub_path": "filament/Generic PETG @BBL X2D 0.2 nozzle.json"
+  },
+  {
+   "name": "Generic PETG @BBL X2D 0.4 nozzle",
+   "sub_path": "filament/Generic PETG @BBL X2D 0.4 nozzle.json"
+  },
+  {
    "name": "fdm_filament_pla",
    "sub_path": "filament/fdm_filament_pla.json"
   },

@@ -220,8 +220,40 @@ public struct ModelEdit: Sendable {
         smooth(smoothing)
     }
 
-    public mutating func tipForward() { lastShape = nil; original = original.tippedForward().onPlate(); rough = rough.tippedForward().onPlate(); before = before.map { $0.tippedForward().onPlate() } }
-    public mutating func spin() { lastShape = nil; original = original.spun().onPlate(); rough = rough.spun().onPlate(); before = before.map { $0.spun().onPlate() } }
+    public mutating func tipForward() { turn(Turn(axis: 0, degrees: 90)) }
+    public mutating func spin() { turn(Turn(axis: 2, degrees: 90)) }
+
+    /// How far the model is turned from the way it came.
+    private var turned = Turn.none
+    public var isTurned: Bool { !turned.isNone }
+
+    /// Turns the model and sets it on the plate again.
+    public mutating func turn(_ turn: Turn) {
+        lastShape = nil
+        original = original.turned(by: turn).onPlate()
+        rough = rough.turned(by: turn).onPlate()
+        before = before.map { $0.turned(by: turn).onPlate() }
+        turned = turned.then(turn)
+    }
+
+    /// A finger is never exact, so a model that is almost flat lies down.
+    public mutating func turnByHand(_ turn: Turn) {
+        self.turn(turn)
+        let rest = original.laying(SIMD3(0, 0, -1))
+        if rest.degrees < 8 { self.turn(rest) }
+    }
+
+    /// Lays the model on the side with the most plate contact. A layer's height still counts as touching.
+    public mutating func snapToPlate() { turn(original.steadiest(near: 0.2 / scale)) }
+
+    /// The person turned it onto an edge or a point, where it could fall over while printing.
+    public var isTilted: Bool { isTurned && original.laying(SIMD3(0, 0, -1)).degrees > 2 }
+
+    /// Lays the side that faces this way on the plate.
+    public mutating func layFlat(_ side: SIMD3<Float>) { turn(original.laying(side)) }
+
+    /// The way it came.
+    public mutating func turnBack() { turn(turned.back) }
 
     public struct Result: Sendable {
         public var model: Mesh

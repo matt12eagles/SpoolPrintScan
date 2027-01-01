@@ -288,10 +288,12 @@ public struct ColorAreas: Equatable, Sendable {
     }
 
     /// A roll for each area. PLA comes first when there is some, because parts in different materials often don't stick together.
-    /// A roll that is already loaded wins when it is a good match.
+    /// A roll that is already loaded wins when it is a good match, unless that would mix materials.
     public func rolls(from filaments: [Filament], loaded: [Filament] = []) -> [(filament: Filament, isClose: Bool)] {
         let best = match(filaments + loaded), ready = match(loaded)
-        return ready.count == best.count ? zip(ready, best).map { $0.isClose ? $0 : $1 } : best
+        guard ready.count == best.count else { return best }
+        let mixed = zip(ready, best).map { $0.isClose ? $0 : $1 }
+        return Set(mixed.map(\.filament.material)).count > 1 ? best : mixed
     }
 
     private func match(_ filaments: [Filament]) -> [(filament: Filament, isClose: Bool)] {

@@ -48,10 +48,10 @@ final class BambuEngineTests: XCTestCase {
         ?? FileManager.default.temporaryDirectory.appendingPathComponent("BambuEngineTests", isDirectory: true)
 
     @discardableResult
-    private func save(_ mesh: Mesh, _ colors: [String], _ printer: String, _ nozzle: String = "0.4", supports: Bool = false, as name: String, pictures: BambuPictures = .init()) async throws -> (URL, [String]) {
+    private func save(_ mesh: Mesh, _ colors: [String], _ printer: String, _ nozzle: String = "0.4", material: BambuEngine.Material = .pla, supports: Bool = false, as name: String, pictures: BambuPictures = .init()) async throws -> (URL, [String]) {
         let url = folder.appendingPathComponent(name + ".3mf")
         let warnings = try await BambuEngine.saveProject(points: mesh.points, triangles: mesh.triangles, triangleColors: mesh.colors, colors: colors,
-                                                         printer: printer, nozzle: nozzle, supports: supports, name: name, pictures: pictures, to: url)
+                                                         printer: printer, nozzle: nozzle, material: material, supports: supports, name: name, pictures: pictures, to: url)
         return (url, warnings)
     }
 
@@ -143,6 +143,38 @@ final class BambuEngineTests: XCTestCase {
         let info = String(decoding: try XCTUnwrap(entry("Metadata/slice_info.config", in: url)), as: UTF8.self)
         XCTAssertTrue(info.contains("tray_info_idx=\"GFA00\" type=\"PLA\" color=\"#FFFFFF\""))
         for name in ["plate_1", "top_1", "pick_1"] { XCTAssertNotNil(try entry("Metadata/\(name).png", in: url)) }
+    }
+
+    func testSlicingPETG() async throws {
+        let mesh = mushroom { UInt8($0 % 2) }, url = folder.appendingPathComponent("petg.gcode.3mf")
+        func slice(_ material: BambuEngine.Material) async throws -> String {
+            _ = try await BambuEngine.slice(points: mesh.points, triangles: mesh.triangles, triangleColors: mesh.colors, colors: ["#FFFFFF", "#000000"], printer: "P1S", material: material, supports: true, name: "mushroom", to: url)
+            return String(decoding: try XCTUnwrap(entry("Metadata/plate_1.gcode", in: url)), as: UTF8.self)
+        }
+        let code = try await slice(.petg)
+        XCTAssertTrue(code.contains("; curr_bed_type = Textured PEI Plate\n"))
+        XCTAssertTrue(code.contains("; filament_settings_id = \"Generic PETG\";\"Generic PETG\"\n"))
+        XCTAssertTrue(code.contains("M190 S70"))
+        XCTAssertFalse(code.contains("M190 S55"))
+        XCTAssertTrue(code.contains("S255"))
+        let info = String(decoding: try XCTUnwrap(entry("Metadata/slice_info.config", in: url)), as: UTF8.self)
+        XCTAssertTrue(info.contains("tray_info_idx=\"GFG99\" type=\"PETG\" color=\"#FFFFFF\""))
+        let after = try await slice(.pla)
+        XCTAssertTrue(after.contains("M190 S55"), "PETG doesn't stay on for the next print")
+        XCTAssertFalse(after.contains("M190 S70"))
+    }
+
+    func testPETGForEveryPrinterAndNozzle() async throws {
+        let mesh = Mesh.box([20, 20, 20]) { UInt8($0 % 3) }
+        for printer in BambuEngine.printers { for nozzle in BambuEngine.nozzles {
+            let (url, warnings) = try await save(mesh, ["#FFFFFF", "#000000", "#C12E1F"], printer, nozzle, material: .petg, as: "petg \(printer) \(nozzle)")
+            let s = try settings(url), name = "\(printer) \(nozzle)"
+            XCTAssertEqual(s["printer_settings_id"] as? String, "Bambu Lab \(name) nozzle")
+            XCTAssertEqual(s["filament_type"] as? [String], ["PETG", "PETG", "PETG"], name)
+            XCTAssertEqual(s["filament_ids"] as? [String], ["GFG99", "GFG99", "GFG99"], name)
+            XCTAssertTrue(["70", "80"].contains((s["textured_plate_temp"] as? [String])?.first), name)
+            XCTAssertEqual(warnings, [])
+        } }
     }
 
     func testStoppingTheSlicer() async throws {

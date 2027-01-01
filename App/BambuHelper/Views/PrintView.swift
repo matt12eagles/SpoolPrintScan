@@ -14,6 +14,9 @@ struct PrintView: View {
     @State private var makingProject = false
     /// Nil until the person changes it. Scans nearly always have parts in mid-air, so they start with supports.
     @State private var supportsChoice: Bool?
+    @Environment(Store.self) private var store
+    @State private var materialChoice: PrintMaterial?
+    @AppStorage("printMaterial") private var lastMaterial = PrintMaterial.pla
     /// For the text of an upload. The first part is the model, the others are raised text.
     var isScan = false
     var text = ""
@@ -23,7 +26,7 @@ struct PrintView: View {
             VStack(alignment: .leading, spacing: 12) {
                 SectionHeading("Straight to your printer")
                 NavigationLink(Printer.all.contains(printer) ? "Send to my \(printer)" : "Send to my printer") {
-                    SendView(name: name, parts: parts, supports: isScan ? true : nil)
+                    SendView(name: name, parts: parts, supports: isScan ? true : nil, material: materialChoice)
                 }.buttonStyle(WideButton(filled: true))
                 Text("Your iPhone slices it and puts it on the printer. Nothing prints until you start it.").note()
             }
@@ -66,6 +69,7 @@ struct PrintView: View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeading("Bambu Studio project")
             PrinterPicker()
+            MaterialPicker(material: Binding(get: { material }, set: { materialChoice = $0; lastMaterial = $0 }))
             Toggle("Add supports", isOn: Binding(get: { supports }, set: { supportsChoice = $0 }))
                 .padding(.horizontal, 14).padding(.vertical, 10).background(Theme.panel, in: RoundedRectangle(cornerRadius: 12))
             Text("Supports hold up parts that would print in mid-air. You break them off afterward. On a scan about 19 cm tall they added an hour or so.").note()
@@ -82,25 +86,29 @@ struct PrintView: View {
                     if makingProject { HStack(spacing: 12) { ProgressView(); Text("Making the project") } } else { Text("Save Bambu Studio project") }
                 }
                 .buttonStyle(WideButton()).disabled(makingProject || printer.isEmpty)
-                Text(printer.isEmpty ? "Choose your printer first." : "Set up for PLA Basic on the textured plate, with a 0.4 mm nozzle and 0.2 mm layers.").note()
+                Text(printer.isEmpty ? "Choose your printer first." : "Set up for \(material.rawValue) on the textured plate, with a 0.4 mm nozzle and 0.2 mm layers.").note()
             }
             if let projectProblem { Text(projectProblem) }
         }
         .onChange(of: printer) { project = nil; projectProblem = nil }
+        .onChange(of: material) { project = nil; projectProblem = nil }
         .onChange(of: supports) { project = nil; projectProblem = nil }
     }
 
+    private var material: PrintMaterial {
+        materialChoice ?? PrintMaterial.of(parts.flatMap(\.rolls), loaded: store.loadedFilaments.map(\.filament), shelf: store.ledger.shelf.map(\.filament)) ?? lastMaterial
+    }
     private var supports: Bool { supportsChoice ?? isScan }
 
     private func makeProject() {
         makingProject = true
         projectProblem = nil
-        let name = name, parts = parts, printer = printer, supports = supports
+        let name = name, parts = parts, printer = printer, material = material, supports = supports
         Task {
             defer { makingProject = false }
             do {
-                let made = try await ProjectMaker.make(name, parts, printer: printer, supports: supports)
-                if printer == self.printer, supports == self.supports { project = made }
+                let made = try await ProjectMaker.make(name, parts, printer: printer, material: material, supports: supports)
+                if printer == self.printer, material == self.material, supports == self.supports { project = made }
             } catch { projectProblem = error.localizedDescription }
         }
     }

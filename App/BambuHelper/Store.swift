@@ -29,7 +29,7 @@ final class Store {
     var tab = AppTab.home
     /// What is open in the Colors tab.
     var colorsPath = NavigationPath()
-    /// Set to open the scanner in the Make tab.
+    /// Set to open the scanner in the Scan tab.
     var wantsScan = false
 
     func openMailboxes() {
@@ -39,11 +39,13 @@ final class Store {
 
     func scanObject() {
         wantsScan = true
-        tab = .make
+        tab = .scan
     }
 
-    /// The model open in the Make tab.
+    /// The model open in the Edit tab.
     var model: ModelEdit?
+    /// The scan that `model` is the first model of.
+    private(set) var modelScan: ScanLibrary.Scan?
     private(set) var openingModel = false
     var problem = ""
     var showsProblem = false
@@ -253,7 +255,7 @@ final class Store {
     func openModel(at url: URL) {
         guard !openingModel else { return }
         openingModel = true
-        tab = .make
+        tab = .edit
         Task {
             defer { openingModel = false }
             do {
@@ -316,13 +318,13 @@ final class Store {
     }
 
     /// Scans start slightly smoothed, because the camera leaves small bumps.
-    func openScan(_ mesh: Mesh, name: String, doubt: [Float] = [], smooth: Int = 1) {
+    func openScan(_ mesh: Mesh, name: String, doubt: [Float] = [], smooth: Int = 1, scan: ScanLibrary.Scan? = nil) {
         guard !openingModel else { return }
         openingModel = true
         Task {
             let edit = await Task.detached(priority: .userInitiated) { var edit = ModelEdit(name: name, mesh: mesh, doubt: doubt); if smooth > 0 { edit.smooth(smooth) }; return edit }.value
             openingModel = false
-            open(edit)
+            open(edit, scan: scan)
         }
     }
 
@@ -336,22 +338,23 @@ final class Store {
                 return (blend.mesh, blend.doubt)
             }.value
             openingModel = false
-            if let found { openScan(found.0, name: scan.name, doubt: found.1, smooth: sharp ? 0 : 1) } else { report("That scan couldn’t be opened.") }
+            if let found { openScan(found.0, name: scan.name, doubt: found.1, smooth: sharp ? 0 : 1, scan: improved || sharp ? nil : scan) } else { report("That scan couldn’t be opened.") }
         }
     }
 
-    /// Opens a model from a search in the Make tab.
+    /// Opens a model from a search.
     func edit(_ edit: ModelEdit) {
-        tab = .make
         open(edit)
     }
 
     /// Closes the editor first, with the pages on top of it. They would keep the model they were opened with.
-    private func open(_ edit: ModelEdit) {
-        guard model != nil else { model = edit; return }
+    private func open(_ edit: ModelEdit, scan: ScanLibrary.Scan? = nil) {
+        tab = .edit
+        guard model != nil else { modelScan = scan; model = edit; return }
         model = nil
         Task {
             try? await Task.sleep(for: .seconds(0.7))
+            modelScan = scan
             model = edit
         }
     }

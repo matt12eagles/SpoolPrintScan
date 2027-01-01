@@ -64,6 +64,8 @@ struct ScreenshotRoot: View {
         return SlicedPrint(time: facts.count == 2 ? facts[0] : 5_520, grams: facts.count == 2 ? facts[1] : 31.4, layers: 300, needsSupports: false, warnings: [])
     }
 
+    private static var dinosaurName: String { dinosaur == nil ? "Sample" : "Dinosaur" }
+
     private static var twoColors: [ModelPart] {
         if let dinosaur, let areas = ColorAreas(of: dinosaur, count: 3), let painted = areas.painted(dinosaur) {
             let known = [("Cyan", "#0086D6"), ("Yellow", "#F4EE2A"), ("Black", "#000000")]
@@ -110,6 +112,12 @@ struct ScreenshotRoot: View {
         return map
     }
 
+    private static var sampleScan: ScanLibrary.Scan {
+        let folder = URL.temporaryDirectory.appending(path: "2026-01-01-12-00-00 Sample")
+        try? FileManager.default.createDirectory(at: folder.appending(path: "Checkpoints"), withIntermediateDirectories: true)
+        return ScanLibrary.Scan(folder: folder)
+    }
+
     var body: some View {
         switch ProcessInfo.processInfo.environment["START_SCREEN"] {
         case "roll": NavigationStack { RollView(id: "bambu:10101") }
@@ -124,6 +132,7 @@ struct ScreenshotRoot: View {
         case "idea": NavigationStack { IdeaView(match: Ideas.matches(for: store.ledger.shelf.map(\.filament))[0]) }
         case "almost": NavigationStack { IdeaView(match: Ideas.matches(for: store.ledger.shelf.map(\.filament)).first { !$0.missing.isEmpty }!) }
         case "edit", "top", "front": NavigationStack { EditView(edit: Self.sample) }
+        case "turning": NavigationStack { EditView(edit: Self.sample, startsTurning: true) }
         case "scanned": NavigationStack { EditView(edit: Self.painted) }
         case "colors3": NavigationStack { EditView(edit: Self.colorful, sampleColors: 3) }
         case "colors6": NavigationStack { EditView(edit: Self.colorful, sampleColors: 6) }
@@ -137,8 +146,11 @@ struct ScreenshotRoot: View {
         }
         case "dial": ViewDial(views: Self.walked).frame(width: 208, height: 208)
         case "printer": NavigationStack { PrintView(name: "Sample", parts: [ModelPart(name: "Model", mesh: Self.sample.original, colorName: "Cyan", hex: "#0086D6")]) }
-        case "send": NavigationStack { SendView(name: "Sample", parts: Self.twoColors) }
-        case "slicing": NavigationStack { SendView(name: "Sample", parts: Self.twoColors, sender: PrintSender(stage: .slicing(42, supports: true))) }
+        case "sendpetg": NavigationStack { SendView(name: "Sample", parts: Self.twoColors, material: .petg) }
+        case "sentpetg": NavigationStack { SendView(name: "Dinosaur", parts: Self.twoColors, sender: PrintSender(stage: .sent(.init(file: "Dinosaur.gcode.3mf", print: Self.slice, material: .petg)))) }
+        case "newscan": NavigationStack { EditView(edit: Self.painted, scan: Self.sampleScan) }
+        case "send": NavigationStack { SendView(name: Self.dinosaurName, parts: Self.twoColors) }
+        case "slicing": NavigationStack { SendView(name: "Sample", parts: Self.twoColors, sender: PrintSender(stage: .slicing(42, .petg, supports: true))) }
         case "sent": NavigationStack { SendView(name: "Dinosaur", parts: Self.twoColors, sender: PrintSender(stage: .sent(.init(file: "Dinosaur.gcode.3mf", print: Self.slice, addedSupports: true)))) }
         case "slicetest": SliceTestView(parts: Self.twoColors)
         case "addprinter": PrinterSetupView {}
@@ -163,7 +175,7 @@ private struct SliceTestView: View {
             .task {
                 let file = URL.documentsDirectory.appending(path: "slicetest.gcode.3mf"), clock = ContinuousClock(), start = clock.now
                 do {
-                    let made = try await ProjectMaker.slice("Slicing test", parts, printer: "P1S", supports: true, to: file) { _ in }
+                    let made = try await ProjectMaker.slice("Slicing test", parts, printer: "P1S", material: .petg, supports: true, to: file) { _ in }
                     let size = (try? Data(contentsOf: file).count) ?? 0
                     result = "Done in \((clock.now - start).formatted()): \(Int(made.time)) seconds, \(made.grams) grams, \(made.layers) layers, \(size) bytes"
                 } catch { result = "Failed: \(error.localizedDescription)" }

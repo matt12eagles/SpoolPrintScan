@@ -1,4 +1,4 @@
-# trim_profiles.py <Bambu Studio resources> <out folder>: copies only the profile files needed for the 16 printers x 4 nozzles with each printer's default process and Bambu PLA Basic.
+# trim_profiles.py <Bambu Studio resources> <out folder>: copies only the profile files needed for the 16 printers x 4 nozzles with each printer's default process, Bambu PLA Basic and Generic PETG.
 import json,os,sys,shutil
 R,O=sys.argv[1:3]; base=R+'/profiles/BBL/'; idx=json.load(open(R+'/profiles/BBL.json'))
 P=["P1S","P2S","X1 Carbon","P1P","A1","A1 mini","H2D","H2S","A2L","X1","X1E","H2C","H2D Pro","H3C","P3C","X2D"]
@@ -14,7 +14,14 @@ def res(k,n):
         if i in path[k]: o.update(res(k,i))
         else: print('include not in list',k,n,i)
     o.update(j); return o
-combos=[]
+combos=[]; petg={}
+def look(k,n): # like res, but without keeping the files
+    j=load(k,n); o={}
+    if j.get('inherits'): o.update(look(k,j['inherits']))
+    for i in j.get('include') or []:
+        if i in path[k]: o.update(look(k,i))
+    o.update(j); return o
+generic={n:o for n in path['f'] if n.startswith('Generic PETG') and 'CF' not in n and 'HF' not in n for o in [look('f',n)] if o.get('instantiation')=='true'}
 for p in P:
     need.add(('mm','Bambu Lab '+p))
     for d in ('0.2','0.4','0.6','0.8'):
@@ -24,6 +31,9 @@ for p in P:
         f=res('f',fi); q=res('p',pr)
         ok=(n in f['compatible_printers'],n in q['compatible_printers'])
         if ok!=(True,True) or not fi.startswith('Bambu PLA Basic'): print('check',n,'|',pr,'|',fi,ok)
+        fits=[g for g,o in generic.items() if n in o['compatible_printers']]
+        if len(fits)!=1: sys.exit(f'not one Generic PETG for {n}: {fits}')
+        petg[n]=fits[0]; res('f',fits[0])
         combos.append((p,d,pr,fi))
 out=O+'/profiles/BBL/'; os.makedirs(out,exist_ok=True)
 new=dict(idx)
@@ -35,6 +45,8 @@ size=0
 for k,n in need:
     s=base+path[k][n]; t=out+path[k][n]; os.makedirs(os.path.dirname(t),exist_ok=True); shutil.copyfile(s,t); size+=os.path.getsize(s)
 json.dump(new,open(O+'/profiles/BBL.json','w'),ensure_ascii=False,indent=1)
+# The engine knows each printer's own PLA; for PETG the app has to name the preset.
+json.dump({'PETG':petg},open(O+'/filaments.json','w'),ensure_ascii=False,indent=1)
 print('files',len(need),{l:len(new[l]) for l in lists.values()},'bytes',size,'+ index',os.path.getsize(O+'/profiles/BBL.json'))
 shutil.copytree(R+'/flush',O+'/flush')
 os.makedirs(O+'/info'); shutil.copyfile(R+'/info/multi_nozzle_rules.json',O+'/info/multi_nozzle_rules.json')

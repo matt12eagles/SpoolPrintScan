@@ -5,3 +5,4 @@ xcuserdata/
 *.xcuserstate
 # The depth model, 49 MB, is copied in on the Mac before building.
 App/BambuHelper/Models/
+__pycache__/

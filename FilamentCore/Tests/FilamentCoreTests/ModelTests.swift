@@ -301,6 +301,26 @@ final class ModelTests: XCTestCase {
         half.add(angle: .nan)
     }
 
+    func testBlindSpot() {
+        func spot(_ degrees: [Double], taken: Int) -> BlindSpot {
+            BlindSpot(offsets: degrees.map { SIMD3(Float(sin($0 * .pi / 180)), 0.4, Float(cos($0 * .pi / 180))) }, taken: taken)
+        }
+        let lap = stride(from: 0.0, to: 360, by: 18).map { $0 }, whole = spot(lap, taken: 20)
+        XCTAssertEqual(whole.gap, 18, accuracy: 0.1)
+        XCTAssertFalse(whole.isWide || whole.isWorthAnotherBuild)
+        // Five photos in a row that didn't line up.
+        let half = spot(lap.filter { $0 < 60 || $0 > 220 }, taken: 20)
+        XCTAssertEqual(half.gap, 180, accuracy: 0.1)
+        XCTAssertTrue(half.isWide && half.isWorthAnotherBuild)
+        XCTAssertTrue(whole.isBetter(than: half))
+        XCTAssertFalse(half.isBetter(than: whole) || half.isBetter(than: half))
+        // The gap can lie across the angle where counting starts again.
+        XCTAssertEqual(spot([-100, 0, 100], taken: 3).gap, 160, accuracy: 0.1)
+        // A side the person never walked to can't be won back.
+        XCTAssertFalse(spot(stride(from: 0.0, through: 180, by: 15).map { $0 }, taken: 13).isWorthAnotherBuild)
+        XCTAssertTrue(BlindSpot(offsets: [], taken: 12).isWide)
+    }
+
     func testMendsADent() throws {
         let whole = roughBall(bump: 0)
         // Push in the side facing x, up to 5 mm deep.

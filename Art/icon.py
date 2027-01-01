@@ -1,15 +1,17 @@
 """Draws the app icon with Blender: the home screen's dinosaur, half scan and half print.
 
     pip install bpy; python icon.py OUTPUT.png [size]
+    python icon.py OUTPUT.png wide      the whole dinosaur, for the top of the Scan tab
 """
 import math, os, sys
 
-file, size = os.path.abspath(sys.argv[1]), int(sys.argv[2]) if len(sys.argv) > 2 else 1024
+file, wide = os.path.abspath(sys.argv[1]), sys.argv[2:] == ["wide"]
+size = int(sys.argv[2]) if len(sys.argv) > 2 and not wide else 1024
 # render.py draws everything it is not told to leave out, so ask it for nothing and borrow its parts.
 sys.argv = ["render.py", os.path.dirname(file), "nothing"]
 from render import bpy, dinosaur, material, reset, Vector
 
-SPLIT = 0.455  # where the scan ends and the print begins, across the picture
+SPLIT = 0.47 if wide else 0.455  # where the scan ends and the print begins, across the picture
 
 
 def linear(code):
@@ -34,12 +36,12 @@ def paint(o, m):
     o.data.materials.clear(); o.data.materials.append(m)
 
 
-reset(size, size, (0.16, 0, 1.0), 12, 8, 14)
+reset(*((1200, 720, (0.05, 0, 0.98)) if wide else (size, size, (0.16, 0, 1.0))), 12, 8, 14)
 s = bpy.context.scene
 s.render.film_transparent = False
 s.render.image_settings.color_mode = "RGB"  # an App Store icon can't have see-through parts
 s.cycles.transparent_max_bounces = 64
-s.camera.data.type, s.camera.data.ortho_scale = "ORTHO", 2.42
+s.camera.data.type, s.camera.data.ortho_scale = "ORTHO", 4.1 if wide else 2.42
 s.world.node_tree.nodes["Background"].inputs[1].default_value = 0.55
 bpy.data.objects.remove(bpy.data.objects["floor"])
 for o in [o for o in s.collection.objects if o.type == "LIGHT"]:

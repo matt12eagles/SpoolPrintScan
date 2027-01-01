@@ -73,13 +73,14 @@ final class PrintSender {
     struct Sent: Equatable {
         var file: String
         var print: SlicedPrint
+        var material = PrintMaterial.pla
         /// The app added supports by itself, because parts hang in mid-air.
         var addedSupports = false
     }
 
     enum Stage: Equatable {
         case idle
-        case slicing(Int, supports: Bool)
+        case slicing(Int, PrintMaterial, supports: Bool)
         case sending(Double)
         case sent(Sent)
         case failed(String)
@@ -99,14 +100,14 @@ final class PrintSender {
     }
 
     /// Without a choice for supports, they are added only when the slicer finds parts in mid-air.
-    func start(_ name: String, _ parts: [ModelPart], printer: String, supports: Bool?) {
+    func start(_ name: String, _ parts: [ModelPart], printer: String, material: PrintMaterial, supports: Bool?) {
         work?.cancel()
         run += 1
         let id = run
-        stage = .slicing(0, supports: supports ?? false)
+        stage = .slicing(0, material, supports: supports ?? false)
         work = Task {
             do {
-                let sent = try await send(name, parts, printer, supports, id)
+                let sent = try await send(name, parts, printer, material, supports, id)
                 show(.sent(sent), id)
             } catch is CancellationError { show(.idle, id) }
             catch { show(.failed(Self.words(for: error)), id) }
@@ -121,21 +122,21 @@ final class PrintSender {
 
     private func show(_ stage: Stage, _ id: Int) { if id == run { self.stage = stage } }
 
-    private func send(_ name: String, _ parts: [ModelPart], _ printer: String, _ supports: Bool?, _ id: Int) async throws -> Sent {
+    private func send(_ name: String, _ parts: [ModelPart], _ printer: String, _ material: PrintMaterial, _ supports: Bool?, _ id: Int) async throws -> Sent {
         guard let address = SavedPrinter.address, let code = SavedPrinter.code else { throw ProjectMaker.Failure(message: "Set up your printer first.") }
         // A file sliced for another model could run its nozzle into something.
         if let real = Printer.model(serial: address.serial), real != printer { throw ProjectMaker.Failure(message: "The app is connected to a \(real), but “\(printer)” is chosen. Choose the \(real), or connect the other printer.") }
         let file = URL.temporaryDirectory.appending(path: "Send/\(UUID().uuidString).gcode.3mf")
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: file) }
-        var print = try await slice(name, parts, printer, supports ?? false, file, id), added = false
+        var print = try await slice(name, parts, printer, material, supports ?? false, file, id), added = false
         if supports == nil, print.needsSupports {
-            print = try await slice(name, parts, printer, true, file, id)
+            print = try await slice(name, parts, printer, material, true, file, id)
             added = true
         }
         show(.sending(0), id)
         let stored = try await deliver(file, name, address, code, id)
-        return Sent(file: stored, print: print, addedSupports: added)
+        return Sent(file: stored, print: print, material: material, addedSupports: added)
     }
 
     /// A router can give the printer another address. Then this looks for the same printer once and remembers where it is.
@@ -154,11 +155,11 @@ final class PrintSender {
         }
     }
 
-    private func slice(_ name: String, _ parts: [ModelPart], _ printer: String, _ supports: Bool, _ file: URL, _ id: Int) async throws -> SlicedPrint {
-        show(.slicing(0, supports: supports), id)
-        return try await ProjectMaker.slice(name, parts, printer: printer, supports: supports, to: file) { percent in
+    private func slice(_ name: String, _ parts: [ModelPart], _ printer: String, _ material: PrintMaterial, _ supports: Bool, _ file: URL, _ id: Int) async throws -> SlicedPrint {
+        show(.slicing(0, material, supports: supports), id)
+        return try await ProjectMaker.slice(name, parts, printer: printer, material: material, supports: supports, to: file) { percent in
             Task { @MainActor in
-                if case .slicing(let shown, supports) = self.stage, percent > shown { self.show(.slicing(percent, supports: supports), id) }
+                if case .slicing(let shown, material, supports) = self.stage, percent > shown { self.show(.slicing(percent, material, supports: supports), id) }
             }
         }
     }

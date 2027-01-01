@@ -103,6 +103,16 @@ struct ScanView: View {
                 ProgressView(value: progress)
                 Text("This can take a few minutes. Keep the app open.").note()
             }
+        case .filling(let progress):
+            Panel {
+                Text("Trying the skipped photos again").font(.headline)
+                ProgressView(value: progress)
+                Text("Some photos didn’t line up, so the app builds the model once more to see more of the \(object).").note()
+            }
+        case .blind(let gap):
+            message("The photos that lined up leave out about \(gap >= 150 ? "half" : gap >= 105 ? "a third" : "a quarter") of the way around the \(object), so the app guessed that side. For a better one, scan again in more light, with smaller steps and the whole \(object) in view.")
+            Button("Scan again") { Task { await scan.start(subject) } }.buttonStyle(WideButton(filled: true))
+            Button("Use it anyway") { scan.useAnyway() }.buttonStyle(WideButton())
         case .mending(let progress):
             Panel {
                 Text("Bringing back a side that was cut off").font(.headline)
@@ -132,13 +142,15 @@ struct ScanView: View {
 @MainActor @Observable
 final class ObjectScan {
     enum Step: Equatable {
-        case starting, aiming, framing, capturing, passDone, building(Double), mending(Double), needsCamera, failed(String)
+        case starting, aiming, framing, capturing, passDone, building(Double), filling(Double), mending(Double), blind(Int), needsCamera, failed(String)
     }
 
     private(set) var step = Step.starting
     private(set) var session: ObjectCaptureSession?
     private(set) var hint: String?
     private(set) var model: Mesh?
+    /// A model with a side that no photo shows, until the person decides about it.
+    private var guessed: Mesh?
     private var folder: URL?
     /// The camera has been starting for longer than it normally takes.
     private(set) var isSlow = false
@@ -295,6 +307,7 @@ final class ObjectScan {
         isSlow = false
         if let folder, photos < 10 { try? FileManager.default.removeItem(at: folder) }
         folder = nil
+        guessed = nil
         photos = 0
         rounds = 0
         photosBefore = 0
@@ -322,11 +335,19 @@ final class ObjectScan {
         session = nil
         guard let folder else { return }
         do {
+            let scan = ScanLibrary.Scan(folder: folder)
             let first = try await ModelBuilder.build(folder) { [weak self] in self?.step = .building($0) }
-            model = try await ModelBuilder.mendCut(ScanLibrary.Scan(folder: folder), first) { [weak self] in self?.step = .mending($0) } ?? first
+            let filled = try await ModelBuilder.mendGap(scan, first) { [weak self] in self?.step = .filling($0) }
+            let made = try await ModelBuilder.mendCut(scan, filled ?? first, detailed: filled != nil) { [weak self] in self?.step = .mending($0) } ?? filled ?? first
+            if let spot = ModelBuilder.blindSpot(of: scan.firstModel, made, in: folder), spot.isWide {
+                guessed = made
+                step = .blind(Int(spot.gap))
+            } else { model = made }
         } catch is CancellationError {
         } catch { step = .failed(ModelBuilder.words(for: error)) }
     }
+
+    func useAnyway() { model = guessed }
 
     private static func words(for feedback: Set<ObjectCaptureSession.Feedback>) -> String? {
         if feedback.contains(.objectTooClose) { return "Move back a little." }
@@ -362,6 +383,12 @@ struct ImproveView: View {
                         Button("Stop here and join \(number - 1)") { work.joinNow() }.buttonStyle(WideButton())
                     }
                     Text("You can close this. Finished builds are kept, and it carries on from there next time.").note()
+                case .filling(let progress):
+                    Panel {
+                        Text("Trying the skipped photos again").font(.headline)
+                        ProgressView(value: progress)
+                        Text("Some photos didn’t line up in the first model, so the app first builds it again to use more of them.").note()
+                    }
                 case .mending(let progress):
                     Panel {
                         Text("Bringing back a side that was cut off").font(.headline)
@@ -383,7 +410,7 @@ struct ImproveView: View {
 
 @MainActor @Observable
 final class ScanImprover {
-    enum Step: Equatable { case waiting, mending(Double), building(Int, Double), joining, failed(String) }
+    enum Step: Equatable { case waiting, filling(Double), mending(Double), building(Int, Double), joining, failed(String) }
 
     /// Extra builds. In a test, 10 builds together were clearly better than a typical one, and 5 were not.
     static let goal = 9
@@ -409,10 +436,15 @@ final class ScanImprover {
     private func run(_ scan: ScanLibrary.Scan) async {
         let files = FileManager.default
         do {
+            if !scan.wasFilled {
+                let first = try await Task.detached(priority: .userInitiated) { try Mesh.scan(at: scan.firstModel) }.value
+                // The builds from before have the same gap.
+                if try await ModelBuilder.mendGap(scan, first, progress: { [weak self] in self?.step = .filling($0) }) != nil { try? files.removeItem(at: scan.builds) }
+            }
             if !scan.wasCut {
                 let first = try await Task.detached(priority: .userInitiated) { try Mesh.scan(at: scan.firstModel) }.value
                 // The builds from before were cut off as well.
-                if try await ModelBuilder.mendCut(scan, first, progress: { [weak self] in self?.step = .mending($0) }) != nil { try? files.removeItem(at: scan.builds) }
+                if try await ModelBuilder.mendCut(scan, first, detailed: scan.wasFilled, progress: { [weak self] in self?.step = .mending($0) }) != nil { try? files.removeItem(at: scan.builds) }
             }
             try files.createDirectory(at: scan.builds, withIntermediateDirectories: true)
             let photos = try files.contentsOfDirectory(at: scan.folder.appending(path: "Images"), includingPropertiesForKeys: nil).sorted { $0.lastPathComponent < $1.lastPathComponent }
@@ -429,7 +461,7 @@ final class ScanImprover {
                 try files.createDirectory(at: some, withIntermediateDirectories: true)
                 for (at, photo) in photos.enumerated() where number > 6 || at % 6 != number - 1 { try files.linkItem(at: photo, to: some.appending(path: photo.lastPathComponent)) }
                 let unfinished = scan.folder.appending(path: "unfinished.usdz")
-                let build = Task { try await ModelBuilder.build(some, repeating: true, pastBox: scan.wasCut, to: unfinished) { [weak self] in self?.step = .building(number, $0) } }
+                let build = Task { try await ModelBuilder.build(some, repeating: true, detailed: scan.wasFilled, pastBox: scan.wasCut, to: unfinished) { [weak self] in self?.step = .building(number, $0) } }
                 self.build = build
                 do {
                     _ = try await withTaskCancellationHandler { try await build.value } onCancel: { build.cancel() }
@@ -466,23 +498,59 @@ enum ModelBuilder {
         try await build(folder.appending(path: "Images"), turned: turned, repeating: false, checkpoints: folder.appending(path: "Checkpoints"), to: folder.appending(path: "model.usdz"), progress: progress)
     }
 
+    /// How much of the way around the photos in a model miss. Nil when the scan doesn't say where they were taken.
+    static func blindSpot(of file: URL, _ mesh: Mesh, in folder: URL) -> BlindSpot? {
+        guard let places = try? PhotoPlaces.read(for: file), let box = mesh.bounds,
+              let taken = try? FileManager.default.contentsOfDirectory(at: folder.appending(path: "Images"), includingPropertiesForKeys: nil, options: .skipsHiddenFiles).count else { return nil }
+        // Models are in millimeters with z pointing up, scans in meters with y pointing up.
+        let middle = (box.low + box.high) / 2000
+        return BlindSpot(offsets: places.values.map { $0.place - SIMD3(middle.x, middle.z, -middle.y) }, taken: taken)
+    }
+
+    /// Builds a scan again when many photos didn't line up, because the app can only guess a side that no photo shows.
+    /// Nil when that isn't needed or didn't help.
+    static func mendGap(_ scan: ScanLibrary.Scan, _ first: Mesh, progress: @escaping @MainActor (Double) -> Void) async throws -> Mesh? {
+        guard let before = blindSpot(of: scan.firstModel, first, in: scan.folder), before.isWorthAnotherBuild else { return nil }
+        let files = FileManager.default, file = scan.folder.appending(path: "filled.usdz")
+        progress(0)
+        do {
+            let again = try await build(scan.folder.appending(path: "Images"), repeating: true, detailed: true, to: file, progress: progress)
+            let after = blindSpot(of: file, again, in: scan.folder), helped = after?.isBetter(than: before) == true
+            print("Scan: \(before.used) of \(before.taken) photos lined up, gap \(before.gap). Again: \(after?.used ?? 0), gap \(after?.gap ?? 360), used \(helped)")
+            guard helped else { try? files.removeItem(at: file); try? files.removeItem(at: PhotoPlaces.file(for: file)); return nil }
+            try replace(scan.firstModel, with: file, keeping: scan.gapModel)
+            return again
+        } catch {
+            // The first model is still good to use.
+            if Task.isCancelled || error is CancellationError { throw CancellationError() }
+            print("Scan: building again for the gap failed, \(error)")
+            return nil
+        }
+    }
+
+    /// Puts a better model and its photo places where the first one was, which moves to `old`.
+    private static func replace(_ model: URL, with better: URL, keeping old: URL) throws {
+        let files = FileManager.default
+        try? files.removeItem(at: old)
+        try files.moveItem(at: model, to: old)
+        do { try files.moveItem(at: better, to: model) } catch { try? files.moveItem(at: old, to: model); throw error }
+        let places = PhotoPlaces.file(for: model)
+        try? files.removeItem(at: places)
+        try? files.moveItem(at: PhotoPlaces.file(for: better), to: places)
+    }
+
     /// Builds a scan again without its box when the box cut a side off flat, and keeps the result when that helped.
     /// Nil when the scan wasn't cut off, or stays as it was.
-    static func mendCut(_ scan: ScanLibrary.Scan, _ first: Mesh, progress: @escaping @MainActor (Double) -> Void) async throws -> Mesh? {
+    static func mendCut(_ scan: ScanLibrary.Scan, _ first: Mesh, detailed: Bool = false, progress: @escaping @MainActor (Double) -> Void) async throws -> Mesh? {
         guard #available(iOS 18.0, *), first.isCutOff else { return nil }
         let files = FileManager.default, file = scan.folder.appending(path: "uncut.usdz")
         progress(0)
         do {
-            let whole = try await build(scan.folder.appending(path: "Images"), repeating: true, pastBox: true, to: file, progress: progress)
+            let whole = try await build(scan.folder.appending(path: "Images"), repeating: true, detailed: detailed, pastBox: true, to: file, progress: progress)
             let helped = first.isMended(by: whole)
             print("Scan: a side was cut off, \(first.flatCut()) of it. Without the box: \(whole.flatCut()), size \(whole.bounds?.size ?? .zero), used \(helped)")
             guard helped else { try? files.removeItem(at: file); return nil }
-            try? files.removeItem(at: scan.cutModel)
-            try files.moveItem(at: scan.firstModel, to: scan.cutModel)
-            do { try files.moveItem(at: file, to: scan.firstModel) } catch { try? files.moveItem(at: scan.cutModel, to: scan.firstModel); throw error }
-            let places = PhotoPlaces.file(for: scan.firstModel)
-            try? files.removeItem(at: places)
-            try? files.moveItem(at: PhotoPlaces.file(for: file), to: places)
+            try replace(scan.firstModel, with: file, keeping: scan.cutModel)
             return whole
         } catch {
             // The first model is still good to use.

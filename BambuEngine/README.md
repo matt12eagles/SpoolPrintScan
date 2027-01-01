@@ -12,13 +12,14 @@ let warnings = try await BambuEngine.saveProject(
     colors: ["#E16E0E", "#250A09"], // up to 16
     printer: "P1S",                 // from BambuEngine.printers
     nozzle: "0.4",                  // from BambuEngine.nozzles
+    material: .petg,                // .pla if left out
     supports: true,                 // tree supports for parts in mid-air; false if left out
     name: "Figure",
     pictures: BambuPictures(plate: png), // optional PNG files, 512 x 512
     to: outputURL)
 ```
 
-It throws `BambuEngineError` with a readable message. Each color becomes one Bambu PLA Basic filament, and the printer's default 0.4 mm (or other nozzle) print profile is used. A model that would touch the purge tower is moved aside.
+It throws `BambuEngineError` with a readable message. Each color becomes one filament with the settings of Bambu PLA Basic or, for `.petg`, Generic PETG, and the printer's default 0.4 mm (or other nozzle) print profile is used. A model that would touch the purge tower is moved aside.
 
 `supports: true` sets "Enable support" with the type tree(auto), as if it was switched on in Bambu Studio, where it shows as a changed setting. The supports themselves are made when the project is sliced. They can stand outside the model, so the model then keeps 5 mm and a tenth of its height (at most 25 mm) more from the purge tower. If the plate has less than half of that to spare, a warning says so. This is a rule of thumb: Bambu Studio's tree supports don't know about the purge tower, and those of a tall model can now and then lean out further.
 

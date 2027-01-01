@@ -15,17 +15,22 @@ struct SendView: View {
     @State private var sender: PrintSender
     /// Nil lets the slicer decide.
     @State private var supports: Bool?
+    /// Nil until the person changes it.
+    @State private var materialChoice: PrintMaterial?
+    /// The last choice, for rolls the app knows nothing about.
+    @AppStorage("printMaterial") private var lastMaterial = PrintMaterial.pla
     @State private var settingUp = false
     @State private var writing = false
     @State private var address = SavedPrinter.address
     @State private var began = false
 
-    @MainActor init(name: String, parts: [ModelPart], supports: Bool? = nil, startsAtOnce: Bool = false, sender: PrintSender? = nil) {
+    @MainActor init(name: String, parts: [ModelPart], supports: Bool? = nil, material: PrintMaterial? = nil, startsAtOnce: Bool = false, sender: PrintSender? = nil) {
         self.name = name
         allParts = parts
         // Several colors take much longer and need an AMS, so the person sees them first.
         self.startsAtOnce = startsAtOnce && Set(parts.flatMap(\.rolls)).count == 1
         _supports = State(initialValue: supports)
+        _materialChoice = State(initialValue: material)
         _sender = State(initialValue: sender ?? PrintSender())
     }
 
@@ -45,14 +50,22 @@ struct SendView: View {
         parts.flatMap(\.rolls).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
 
+    private var knownMaterial: PrintMaterial? { PrintMaterial.of(rolls(of: parts), loaded: store.loadedFilaments.map(\.filament), shelf: store.ledger.shelf.map(\.filament)) }
+    private var material: PrintMaterial { materialChoice ?? knownMaterial ?? lastMaterial }
+
+    /// The person has PETG, and nothing says whether this print is meant for it.
+    private var mustAskMaterial: Bool {
+        materialChoice == nil && knownMaterial == nil && (store.loadedFilaments.map(\.filament) + store.ledger.shelf.map(\.filament)).contains { $0.material.uppercased() == PrintMaterial.petg.rawValue }
+    }
+
     private var fits: Bool { Printer.all.contains(printer) }
 
     var body: some View {
         Screen(title: title, note: name) {
             switch sender.stage {
             case .idle: idle
-            case .slicing(let percent, let supports):
-                working(supports ? "Slicing, with supports" : "Slicing", Double(percent) / 100)
+            case .slicing(let percent, let material, let supports):
+                working("Slicing for \(material.rawValue)\(supports ? ", with supports" : "")", Double(percent) / 100)
             case .sending(let part): working("Sending to your printer", part)
             case .sent(let sent): done(sent)
             case .failed(let message):
@@ -71,7 +84,7 @@ struct SendView: View {
         }
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = sender.isWorking
-            guard startsAtOnce, !began else { return }
+            guard startsAtOnce, !began, !mustAskMaterial else { return }
             began = true
             start()
         }
@@ -97,7 +110,7 @@ struct SendView: View {
     private func start() {
         guard fits else { return }
         guard address != nil else { settingUp = true; return }
-        sender.start(name, parts, printer: printer, supports: supports)
+        sender.start(name, parts, printer: printer, material: material, supports: supports)
     }
 
     /// The model in the colors it prints in.
@@ -112,10 +125,11 @@ struct SendView: View {
         colors
         PrinterPicker()
         UntestedNote(printer: printer)
+        materialPicker
         supportsPicker
         Button("Send to my \(fits ? printer : "printer")", action: start).buttonStyle(WideButton(filled: true)).disabled(!fits)
         Text("Your iPhone slices it, which can take a few minutes for a large model. Nothing prints until you start it.").note()
-        settings
+        settings(material)
         if address != nil { Button("Change the printer’s details") { settingUp = true }.buttonStyle(WideButton()) }
     }
 
@@ -148,6 +162,15 @@ struct SendView: View {
         }
     }
 
+    private var materialPicker: some View {
+        let misfits = material.misfits(rolls(of: parts), loaded: store.loadedFilaments.map(\.filament), shelf: store.ledger.shelf.map(\.filament)).map(\.colorName)
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionHeading("Filament")
+            MaterialPicker(material: Binding(get: { material }, set: { materialChoice = $0; lastMaterial = $0 }))
+            if !misfits.isEmpty { Text("\(misfits.formatted(.list(type: .and))) \(misfits.count == 1 ? "isn’t a \(material.rawValue) roll" : "aren’t \(material.rawValue) rolls") on your list. Load \(material.rawValue) for this print, or choose the other filament.").note() }
+        }
+    }
+
     private var supportsPicker: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeading("Supports")
@@ -159,8 +182,8 @@ struct SendView: View {
         }
     }
 
-    private var settings: some View {
-        Text("Set up for PLA on the textured plate, with a 0.4 mm nozzle and 0.2 mm layers. Don’t use it with other filament.").note()
+    private func settings(_ material: PrintMaterial) -> some View {
+        Text("Set up for \(material.rawValue) on the textured plate, with a 0.4 mm nozzle and 0.2 mm layers. Don’t use it with other filament.\(material == .petg ? " \(MaterialPicker.petgTip)" : "")").note()
     }
 
     private func working(_ step: String, _ part: Double) -> some View {
@@ -174,7 +197,7 @@ struct SendView: View {
     @ViewBuilder private func done(_ sent: PrintSender.Sent) -> some View {
         picture
         Panel {
-            Text("\(Duration.seconds(sent.print.time).formatted(.units(allowed: [.days, .hours, .minutes], width: .wide, maximumUnitCount: 2))), \(sent.print.grams.formatted(.number.precision(.fractionLength(0)))) g of filament").font(.headline)
+            Text("\(Duration.seconds(sent.print.time).formatted(.units(allowed: [.days, .hours, .minutes], width: .wide, maximumUnitCount: 2))), \(sent.print.grams.formatted(.number.precision(.fractionLength(0)))) g of \(sent.material.rawValue)").font(.headline)
             if sent.addedSupports { Text("Parts of it hang in mid-air, so the app added supports. You break them off afterward.").note() }
             else if sent.print.needsSupports { Text("Parts of it hang in mid-air and supports are off, so they may not print well.").note() }
             ForEach(sent.print.warnings, id: \.self) { Text($0).note() }
@@ -184,15 +207,16 @@ struct SendView: View {
             step(1, "Clear the plate.")
             step(2, "Open your \(Printer.all.contains(printer) ? printer : "printer") in Bambu Handy. In its settings, choose Files, then Model.")
             step(3, "Find “\(sent.file)” and tap Start Print.")
-            step(4, "Match each color to a PLA roll in your AMS, then tap Start Print.")
+            step(4, "Match each color to a \(sent.material.rawValue) roll in your AMS, then tap Start Print.")
         }
         if !Printer.confirmed.contains(printer) {
             UntestedNote(printer: printer)
             Button("Tell us how it printed") { writing = true }.buttonStyle(WideButton())
         }
-        settings
+        settings(sent.material)
         colors
         VStack(alignment: .leading, spacing: 12) {
+            materialPicker
             supportsPicker
             Button("Slice and send again", action: start).buttonStyle(WideButton())
             Text("This puts a second file on the printer. The first one stays there.").note()
@@ -204,6 +228,16 @@ struct SendView: View {
             Text("\(number)").font(.headline)
             Text(text).fixedSize(horizontal: false, vertical: true)
         }
+    }
+}
+
+/// PLA or PETG, for everything that gets sliced.
+struct MaterialPicker: View {
+    @Binding var material: PrintMaterial
+    static let petgTip = "Dry the roll first if you can, and put a little glue stick on the plate so the print comes off easily."
+
+    var body: some View {
+        Picker("Filament", selection: $material) { ForEach(PrintMaterial.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
     }
 }
 
