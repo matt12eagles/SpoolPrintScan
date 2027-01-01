@@ -169,7 +169,8 @@ struct EditView: View {
                         Button("Improve") { improving = scan }.buttonStyle(WideButton(onPanel: true))
                     }
                 }
-                if let baseCut {
+                // A model that was just turned needs another side down, not a cut.
+                if let baseCut, !turning, !tilted {
                     Panel {
                         Text("This could come loose while printing").font(.headline)
                         Text("The bottom is a little rounded, so only about \(Int(baseCut.touching.rounded())) mm² touches the plate. Cutting \(baseCut.cut.formatted(.number.precision(.fractionLength(1)))) mm off the bottom makes it stand flat.").note()
@@ -278,7 +279,7 @@ struct EditView: View {
                 .overlay(alignment: .bottom) {
                     if tilted, !settling, !mending, !painting {
                         HStack {
-                            Text("Tilted, may fall over").font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(minHeight: 44).background(.regularMaterial, in: Capsule())
+                            Text("Barely touches the plate").font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(minHeight: 44).background(.regularMaterial, in: Capsule())
                             Spacer()
                             pill("Snap to the plate") { snap() }.disabled(smoothing)
                         }.padding(10)
@@ -307,11 +308,11 @@ struct EditView: View {
             }
         }
         .navigationDestination(isPresented: $goesToPrint) { PrintView(name: edit.name, parts: parts, credit: edit.credit, isScan: !edit.original.colors.isEmpty, text: edit.text) }
-        .confirmationDialog("This model is tilted", isPresented: $asksAboutTilt, titleVisibility: .visible) {
+        .confirmationDialog("This model barely touches the plate", isPresented: $asksAboutTilt, titleVisibility: .visible) {
             Button("Snap to the plate") { snap() }
-            Button("Print it tilted") { goesToPrint = true }
+            Button("Print it like this") { goesToPrint = true }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("It stands on an edge or a point, so it could come loose or need many supports.") }
+        } message: { Text("It stands on an edge or a few points, so it could come loose or need many supports.") }
         // The better model opens after the cover is gone, because that closes this page.
         .fullScreenCover(item: $improving, onDismiss: { if improved, let scan { store.openScan(scan, improved: true) } }) { scan in
             ImproveView(scan: scan) { improved = $0; improving = nil }

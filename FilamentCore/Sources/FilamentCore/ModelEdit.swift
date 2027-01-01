@@ -246,8 +246,15 @@ public struct ModelEdit: Sendable {
     /// Lays the model on the side with the most plate contact. A layer's height still counts as touching.
     public mutating func snapToPlate() { turn(original.steadiest(near: 0.2 / scale)) }
 
-    /// The person turned it onto an edge or a point, where it could fall over while printing.
-    public var isTilted: Bool { isTurned && original.laying(SIMD3(0, 0, -1)).degrees > 2 }
+    /// The person turned it onto an edge or a few points, where it could fall over while printing.
+    public var isTilted: Bool {
+        guard isTurned else { return false }
+        if original.laying(SIMD3(0, 0, -1)).degrees > 2 { return true }
+        // Any shape can lean on three points, so it also needs some contact, unless no side has much more.
+        let near = 0.2 / scale, contact = original.footing(after: .none, near: near).contact
+        guard contact * scale * scale < 40 else { return false }
+        return contact < original.footing(after: original.steadiest(near: near), near: near).contact / 2
+    }
 
     /// Lays the side that faces this way on the plate.
     public mutating func layFlat(_ side: SIMD3<Float>) { turn(original.laying(side)) }

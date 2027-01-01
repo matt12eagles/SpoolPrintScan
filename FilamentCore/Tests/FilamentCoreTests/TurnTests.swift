@@ -93,6 +93,16 @@ final class TurnTests: XCTestCase {
             XCTAssertEqual(resting(edit.original), 3600, accuracy: 5)
             XCTAssertEqual(edit.original.bounds!.size.z, 34, accuracy: 0.05)
         }
+        // Leaning on the edges of its top and its foot, it rests on points and still counts as tilted.
+        var stool = Mesh.box(SIMD3(0, 0, 30), SIMD3(60, 60, 34))
+        stool.append(Mesh.box(SIMD3(20, 20, 0), SIMD3(40, 40, 30)))
+        var leaning = ModelEdit(name: "Stool", mesh: stool)
+        leaning.layFlat(SIMD3(1, 0, -0.7))
+        XCTAssertLessThan(leaning.original.laying(SIMD3(0, 0, -1)).degrees, 1)
+        XCTAssertLessThan(resting(leaning.original), 40)
+        XCTAssertTrue(leaning.isTilted)
+        leaning.snapToPlate()
+        XCTAssertFalse(leaning.isTilted)
         // A cube is fine the way it is.
         var cube = ModelEdit(name: "Cube", mesh: Mesh.box(.zero, SIMD3(10, 10, 10)))
         cube.snapToPlate()
@@ -110,6 +120,7 @@ final class TurnTests: XCTestCase {
         let start = Date()
         edit.snapToPlate()
         print("Snapped \(triangles.count) triangles in \(Date().timeIntervalSince(start)) s")
+        XCTAssertFalse(edit.isTilted)
         XCTAssertLessThan(Date().timeIntervalSince(start), 10)
     }
 
